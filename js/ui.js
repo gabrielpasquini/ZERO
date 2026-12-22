@@ -2,7 +2,7 @@
 import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
 import { TIMES } from './room.js';
 import { mood, startBackground, startParticles } from './fx.js';
-import { arrowImage, cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage } from './sprites.js';
+import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage } from './sprites.js';
 import { MAX_PLAYERS } from './engine.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -227,15 +227,12 @@ export function prepare(edition) {
     const key = JSON.stringify(c);
     return !seen.has(key) && seen.add(key);
   }).flatMap((c) => [[c, true], [c, false]]);
-  const extra = Array.from({ length: 32 }, (_, i) => () => arrowImage(i % 16, i < 16));
   const idle = window.requestIdleCallback ?? ((fn) => setTimeout(() => fn({ timeRemaining: () => 0 }), 30));
   const step = (time) => {
     if (preparing !== edition) return;
-    do {
-      if (todo.length) cardImage(...todo.pop());
-      else extra.pop()();
-    } while (todo.length + extra.length && time.timeRemaining() > 5);
-    if (todo.length + extra.length) idle(step);
+    do cardImage(...todo.pop());
+    while (todo.length && time.timeRemaining() > 5);
+    if (todo.length) idle(step);
   };
   idle(step);
 }

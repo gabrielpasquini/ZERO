@@ -161,11 +161,9 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 /* I giocatori stanno in cerchio attorno al mazzo: le posizioni le calcola fitRing in table.js. */
 #felt { grid-area: felt; position: relative; min-height: 0; contain: layout; }
 #opponents { list-style: none; padding: 0; }
-#ring i { position: absolute; left: 0; top: 0; width: calc(13 * var(--p)); height: calc(13 * var(--p)); background: 0 0 / 100% 100%; opacity: .55; }
-#ring .lit { opacity: 1; }
-#ring .off { opacity: .35; }
+#ring canvas { position: absolute; left: 0; top: 0; }
+#ring canvas:first-child { opacity: .45; }
 #token { position: absolute; left: 0; top: 0; z-index: 3; width: calc(15 * var(--p)); height: calc(11 * var(--p)); background: 0 0 / 100% 100%; pointer-events: none; transition: transform .28s cubic-bezier(.3, 1.2, .5, 1); }
-#token.up { translate: 0 calc(-2 * var(--p)); }
 .opp { --f: var(--f-well); position: absolute; left: 0; top: 0; text-align: center; line-height: .85; }
 .opp.mate { --f: var(--f-mate); }
 .opp.turn { --f: var(--f-turn); z-index: 2; }

@@ -1,7 +1,7 @@
 // Il tavolo di gioco: disegna lo stato ricevuto e anima ciò che è successo. Non conosce le regole.
 import { CARD_NAMES, DARES, EDITIONS, WHEEL, WHEEL_TEXT } from './editions.js';
-import { animate, burst, calm, confetti, mood, pop, popup, quiet, shake, wait } from './fx.js';
-import { arrowImage, backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
+import { animate, burst, calm, confetti, isLite, mood, pop, popup, quiet, shake, wait } from './fx.js';
+import { backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
 import { sound } from './sound.js';
 import { draggable, dragging, targetOf } from './drag.js';
 import { $, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, show, showTip } from './ui.js';
@@ -34,7 +34,8 @@ export function resetGame() {
   setClock(null);
   $('wheel').hidden = true;
   ringKey = seatsKey = '';
-  for (const id of ['hand', 'opponents', 'piles', 'log', 'ring']) $(id).replaceChildren();
+  track.points = [];
+  for (const id of ['hand', 'opponents', 'piles', 'log']) $(id).replaceChildren();
 }
 
 export function renderGame(state, ctx) {
@@ -568,29 +569,93 @@ function drawPiles(v) {
 // ---------- Il cerchio ----------
 
 // Ellisse un po' squadrata, che sfrutta meglio gli angoli dello schermo. k: 0 = io, in basso; poi in senso orario.
-function onRing(k, n, rx, ry) {
+// La metà bassa (down) arriva fino alla scritta del turno, che è il mio posto. square: più è basso, più è un rettangolo.
+function onRing(k, n, { rx, ry, down, square = 0.75 }) {
   const a = Math.PI / 2 + (k * Math.PI * 2) / n;
-  const bend = (x) => Math.sign(x) * Math.abs(x) ** 0.75;
-  return { x: rx * bend(Math.cos(a)), y: ry * bend(Math.sin(a)) };
+  const bend = (x) => Math.sign(x) * Math.abs(x) ** square;
+  const y = bend(Math.sin(a));
+  return { x: rx * bend(Math.cos(a)), y: y * (y > 0 ? down : ry) };
 }
 
-// Frecce accese e segnaposto si muovono a scatti poche volte al secondo: niente animazioni CSS sempre attive.
-let beatTimer;
-let beats = 0;
-function beat() {
+// L'anello: una riga in pixel che passa dietro ai giocatori, con scie luminose che corrono nel verso del giro.
+const TRAILS = 3;
+const TONES = ['#fff3cf', '#fccb52', '#d98a2b', '#8a5526']; // dalla testa alla coda
+const track = { points: [], at: 0, dir: 1, flash: 0 };
+let trackTimer;
+
+function layTrack(shape, W, H, cy, dir) {
+  const p = cardWidth / 38;
+  if (track.points.length && dir !== track.dir) track.flash = 8; // cambio giro: tutto l'anello lampeggia
+  track.dir = dir;
+  const key = JSON.stringify([shape, W, H, cy, p]);
+  if (track.points.length && key === track.key) return; // stessa forma: basta il nuovo verso
+  const points = [];
+  for (let i = 0; i < 1440; i++) {
+    const { x, y } = onRing(i, 1440, shape);
+    const spot = [Math.round((W / 2 + x) / p), Math.round((cy + y) / p)];
+    const last = points.at(-1);
+    if (!last || last[0] !== spot[0] || last[1] !== spot[1]) points.push(spot);
+  }
+  Object.assign(track, { points, key, drawn: '' });
+  for (const c of $('ring').children) {
+    c.width = Math.ceil(W / p);
+    c.height = Math.ceil(H / p);
+    c.style.width = `${c.width * p}px`;
+    c.style.height = `${c.height * p}px`;
+  }
+  const line = $('ring').firstElementChild.getContext('2d');
+  for (const [color, grow] of [['rgba(8,10,16,.45)', 1], ['#8fa3a6', 0]]) {
+    line.fillStyle = color;
+    for (const [x, y] of points) line.fillRect(x - grow, y - grow, 2 + grow * 2, 2 + grow * 2);
+  }
+  runTrack();
+  trackTimer ??= setInterval(runTrack, 50);
+}
+
+function runTrack() {
   if ($('game').hidden) {
-    clearInterval(beatTimer);
-    beatTimer = undefined;
+    clearInterval(trackTimer);
+    trackTimer = undefined;
     return;
   }
-  if (document.hidden || calm()) return;
-  beats++;
-  const lit = [...$('ring').querySelectorAll('.lit')];
-  for (const e of lit) e.classList.toggle('off', lit.length > 1 ? beats % lit.length !== e.step : beats % 4 > 2);
-  $('token').classList.toggle('up', beats % 4 > 1);
+  const { points, dir } = track;
+  const n = points.length;
+  if (!n || document.hidden) return;
+  const pen = $('ring').lastElementChild.getContext('2d');
+  // Da fermo la scia indica comunque il verso: è piena in testa e si spegne in coda.
+  const still = calm();
+  if (still && track.drawn === `${n}${dir}` && !track.flash) return;
+  // In modalità leggera la scia avanza alla stessa velocità, ma con metà dei disegni.
+  track.tick = !track.tick;
+  const light = isLite();
+  if (light && track.tick && !track.flash) return;
+  track.drawn = still ? `${n}${dir}` : '';
+  if (!still) track.at = (track.at + dir * (light ? 4 : 2) + n) % n;
+  pen.clearRect(0, 0, pen.canvas.width, pen.canvas.height);
+  if (track.flash) {
+    track.flash--;
+    if (track.flash % 4 > 1) {
+      pen.fillStyle = TONES[1];
+      for (const [x, y] of points) pen.fillRect(x, y, 2, 2);
+      return;
+    }
+  }
+  const length = Math.min(90, Math.floor((n / TRAILS) * 0.6));
+  // Dalla coda alla testa, così la parte più chiara resta sopra.
+  for (let i = length; i >= 0; i--) {
+    pen.fillStyle = TONES[i < 4 ? 0 : 1 + Math.min(2, Math.floor((i / length) * 3))];
+    // Verso la coda la riga si assottiglia e poi si spezza.
+    if (i > length * 0.75 && i % 4 > 1) continue;
+    const size = i < 5 ? 4 : i < length * 0.4 ? 3 : 2;
+    const off = size > 2 ? 1 : 0;
+    for (let k = 0; k < TRAILS; k++) {
+      const [x, y] = points[(((track.at + Math.floor((k * n) / TRAILS) - dir * i) % n) + n) % n];
+      pen.fillRect(x - off, y - off, size, size);
+    }
+  }
 }
 
-// Mette i giocatori attorno al mazzo, nell'ordine in cui giocano, e tra loro le frecce del giro.
+// Mette i giocatori attorno al mazzo, nell'ordine in cui giocano, e disegna l'anello che li unisce.
 export function fitRing(v = shown) {
   const felt = $('felt');
   if (!v || !felt.clientWidth) return;
@@ -613,7 +678,8 @@ export function fitRing(v = shown) {
   const wide = Math.max(0, ...sizes.map((s) => s[0])), tall = Math.max(0, ...sizes.map((s) => s[1]));
   const ry = cy - tall / 2 - 12;
   const rx = Math.min(W / 2 - wide / 2, Math.max(ry * 1.5, table[0] / 2 + wide));
-  let boxes = seats.map((e, i) => ({ ...onRing(slotAt(Number(e.dataset.seat)), n, rx, ry), w: sizes[i][0] + 6, h: sizes[i][1] + 6 }));
+  let shape = { rx, ry, down: H - me[1] / 2 - cy };
+  let boxes = seats.map((e, i) => ({ ...onRing(slotAt(Number(e.dataset.seat)), n, shape), w: sizes[i][0] + 6, h: sizes[i][1] + 6 }));
   const fixed = [
     { x: 0, y: 0, w: table[0] + 10, h: table[1] + 10 },
     { x: 0, y: H - me[1] / 2 - cy, w: me[0] + 10, h: me[1] + 6 },
@@ -660,6 +726,7 @@ export function fitRing(v = shown) {
       return { x: side ? side * (W / 2 - sizes[i][0] / 2) : (i - col - (row - 1) / 2) * w, y: (side ? low - up * step : h / 2) - cy, w, h: side ? step : h };
     });
     fixed[1].y = H - me[1] / 2 - cy;
+    shape = { rx: W / 2 - w / 2, ry: row ? cy - h / 2 : cy - (low - step * (col - 1)), down: H - me[1] / 2 - cy, square: 0.3 };
   }
   seats.forEach((e, i) => {
     const [w, h] = sizes[i];
@@ -667,34 +734,8 @@ export function fitRing(v = shown) {
   });
   $('table').style.top = `${Math.round(cy)}px`;
 
-  // Frecce: quelle da chi gioca a chi viene dopo sono accese e scorrono.
-  const p = parseFloat(getComputedStyle(felt).getPropertyValue('--p')) || 2;
-  const size = 13 * p;
-  const per = n <= 3 ? 4 : n <= 5 ? 3 : n <= 7 ? 2 : 1;
-  const taken = [...boxes, ...fixed];
-  const from = slotAt(v.turn);
-  const arrows = [];
-  for (let gap = 0; gap < n; gap++) {
-    const start = gap + (watching ? 0.5 : 0);
-    const lit = !v.winners && (v.dir > 0 ? start === from : (start + 1 - from + n) % n === 0);
-    for (let i = 0; i < per; i++) {
-      const k = start + (i + 1) / (per + 1);
-      const spot = [...[0.8, 0.68, 0.92, 0.58].map((f) => [rx * f, ry * f]), [(table[0] + size) / 2 + 8, (table[1] + size) / 2 + 8]]
-        .map((r) => ({ ...onRing(k, n, ...r), w: size, h: size }))
-        .find((b) => !taken.some((o) => overlap(b, o).every((d) => d > 2)));
-      if (!spot) continue;
-      taken.push(spot);
-      const [a, b] = [onRing(k - 0.05, n, rx, ry), onRing(k + 0.05, n, rx, ry)];
-      const heading = Math.atan2((b.y - a.y) * v.dir, (b.x - a.x) * v.dir);
-      const e = el('i', lit ? 'lit' : '');
-      e.style.backgroundImage = arrowImage((Math.round(heading / (Math.PI / 8)) + 16) % 16, lit);
-      e.style.transform = `translate(${Math.round(W / 2 + spot.x - size / 2)}px, ${Math.round(cy + spot.y - size / 2)}px)`;
-      if (lit) e.step = v.dir > 0 ? i : per - 1 - i;
-      arrows.push(e);
-    }
-  }
-  $('ring').replaceChildren(...arrows);
-  beatTimer ??= setInterval(beat, 240);
+  const p = cardWidth / 38;
+  layTrack(shape, W, H, cy, v.dir);
 
   // Il segnaposto scivola da un giocatore all'altro.
   const token = $('token');
@@ -713,6 +754,7 @@ function drawOpponents({ room, game: v }, name, ctx) {
   const key = JSON.stringify([v.seat, v.turn, v.ask?.waiting, v.winners, v.players, room.players.map((p) => [p.name, p.on])]);
   if (key === seatsKey) return;
   seatsKey = key;
+  ringKey = ''; // i riquadri nuovi vanno rimessi al loro posto, anche se le misure non cambiano
   $('opponents').classList.toggle('many', seats.length > 4);
   $('opponents').replaceChildren(
     ...seats.map((seat) => {

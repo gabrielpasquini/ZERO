@@ -409,24 +409,6 @@ export const markImage = (name) =>
     return c;
   });
 
-// Freccia del giro in 16 direzioni, disegnata pixel per pixel invece che ruotata. turn: 0 = destra, 4 = giù.
-export const arrowImage = (turn, lit) =>
-  cached(`arrow${turn}${lit}`, () => {
-    const [c, ctx] = canvas(13, 13);
-    const a = (turn * Math.PI) / 8, cos = Math.cos(a), sin = Math.sin(a);
-    const inside = (x, y) => {
-      const u = x * cos + y * sin, w = Math.abs(y * cos - x * sin);
-      return u > -0.6 ? w < 5.2 - u : u > -5 && w < 1.6;
-    };
-    const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
-      if (!near.some(([dx, dy]) => inside(x + dx, y + dy))) continue;
-      ctx.fillStyle = !inside(x, y) ? INK : lit ? '#fccb52' : '#8fa3a6';
-      ctx.fillRect(x + 6, y + 6, 1, 1);
-    }
-    return c;
-  });
-
 export const homeImage = () =>
   cached('home', () => {
     const [c, ctx] = canvas(13, 12);
