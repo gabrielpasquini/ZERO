@@ -316,3 +316,4 @@ addEventListener('hashchange', fromLink);
 const saved = sessionStorage.getItem(HOST_KEY);
 if (saved) host(JSON.parse(saved));
 else fromLink();
+window.zeroReady = true;

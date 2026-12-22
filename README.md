@@ -42,6 +42,7 @@ Alcune reti Wi-Fi per ospiti (scuole, hotel) impediscono ai dispositivi di veder
 ## Sviluppo
 
 - `npm start` avvia il sito in locale, `npm test` prova le regole.
+- Dopo ogni modifica a js o css: `npm run version`, così i browser non mescolano file vecchi e nuovi.
 - `js/editions.js` mazzi e testi delle versioni, `js/engine.js` regole, `js/room.js` arbitro e computer, `js/net.js` WebRTC.
 - `js/ui.js` stanza e finestre, `js/table.js` tavolo e animazioni, `js/sprites.js` carte, `js/fx.js` sfondo ed effetti, `js/sound.js` suoni e musica.
 
