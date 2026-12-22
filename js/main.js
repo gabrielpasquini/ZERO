@@ -1,7 +1,7 @@
 import { cleanCode, CODE_LENGTH, joinRoom, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
 import { isOn, sound, toggle } from './sound.js';
-import { colorOptions, fitHand, letGoAll, pickPile, playerOptions, renderGame, resetGame, select, useSelected } from './table.js';
+import { colorOptions, fitHand, letGoAll, pickPile, playerOptions, renderGame, resetGame } from './table.js';
 import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
 
 const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
@@ -266,9 +266,6 @@ on('draw', () => {
   if (v.ask?.kind === 'second' && v.ask.waiting.includes(v.seat)) ctx.answer(null); // rinuncia alla seconda carta
   else if (v.canPass || v.canDraw) ctx.act({ type: v.canPass ? 'pass' : 'draw' });
 });
-on('use', useSelected);
-// Un tocco fuori dalle carte abbassa quella scelta.
-$('game').addEventListener('click', (e) => !e.target.closest('.slot, .btn, #chooser') && select(null));
 on('call', () => state.game.canCall && ctx.act({ type: 'call' }));
 on('chooser-cancel', cancelChoice);
 

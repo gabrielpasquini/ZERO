@@ -1,14 +1,15 @@
 // Trascinare le carte della mano: seguono il dito con un po' di molla, si possono posare o lanciare.
 import { calm } from './fx.js';
 
-const START = 7; // pixel prima di considerarlo un trascinamento
+const START = { mouse: 7, touch: 10 }; // pixel prima di considerarlo un trascinamento
+const HOLD = 300; // millisecondi di dito fermo per leggere la carta
 const THROW = 0.55; // pixel al millisecondo: oltre è un lancio
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 
 let current = null;
 export const dragging = () => current?.slot ?? null;
 
-// handlers: tap(slot), start(slot), move(slot, x, y), drop(slot, { x, y, vx, vy })
+// handlers: tap(slot), hold(slot) e release(slot) (dito tenuto fermo), start(slot), move(slot, x, y), drop(slot, { x, y, vx, vy })
 export function draggable(slot, handlers) {
   slot.addEventListener('pointerdown', (e) => {
     if (e.button || current) return;
@@ -19,14 +20,21 @@ export function draggable(slot, handlers) {
       cx: r.x + r.width / 2, cy: r.y + r.height / 2, angle: 0, trail: [[e.timeStamp, e.clientX, e.clientY]],
     });
 
+    const timer = e.pointerType !== 'mouse' && setTimeout(() => {
+      if (drag.moved || !slot.isConnected) return;
+      drag.read = true;
+      handlers.hold(slot);
+    }, HOLD);
+
     const move = (ev) => {
       if (ev.pointerId !== drag.id) return;
       drag.x = ev.clientX;
       drag.y = ev.clientY;
       drag.trail.push([ev.timeStamp, drag.x, drag.y]);
       if (drag.trail.length > 6) drag.trail.shift();
-      if (!drag.moved && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > START) {
+      if (!drag.moved && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > (START[e.pointerType] ?? START.touch)) {
         drag.moved = true;
+        clearTimeout(timer);
         slot.classList.add('held');
         handlers.start(slot);
         requestAnimationFrame(follow);
@@ -47,6 +55,8 @@ export function draggable(slot, handlers) {
       if (ev.pointerId !== drag.id) return;
       for (const [type, fn] of listeners) removeEventListener(type, fn);
       current = null;
+      clearTimeout(timer);
+      if (drag.read && !drag.moved) return handlers.release(slot); // stava solo leggendo
       if (!drag.moved) return ev.type === 'pointerup' && handlers.tap(slot);
       const [t, x, y] = drag.trail[0];
       const dt = Math.max(8, ev.timeStamp - t);

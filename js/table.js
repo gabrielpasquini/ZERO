@@ -17,13 +17,12 @@ let handPick = null; // carte che si possono scegliere per rispondere a una doma
 let askShown = null;
 let pilePick = null;
 let enterFrom = null; // da dove arrivano le nuove carte in mano
-let selected = null; // id della carta alzata
 let manual = false; // il giocatore ha riordinato la mano
 let order = []; // ordine della mano scelto trascinando
 let api = null; // funzioni di main.js
 
 export function resetGame() {
-  shown = askShown = handPick = pilePick = enterFrom = selected = null;
+  shown = askShown = handPick = pilePick = enterFrom = null;
   order = [];
   manual = false;
   queue = [];
@@ -456,7 +455,6 @@ function draw(state, ctx, fresh, name) {
   drawBtn.hidden = !(v.canDraw || v.canPass || skipSecond);
   drawBtn.textContent = skipSecond ? 'Basta così' : v.canPass ? 'Passa' : v.mini ? 'Prendi il mucchio' : v.rules.launcher ? (v.pending ? `Premi ${v.pending} volte` : 'Premi il lanciacarte') : v.pending ? `Pesca ${v.pending}` : 'Pesca';
   $('call').hidden = !v.canCall;
-  showUse();
   const me = $('me');
   me.replaceChildren();
   if (v.players[v.seat]?.power !== undefined) {
@@ -584,50 +582,37 @@ function makeSlot(c) {
   sway.append(cardEl(c));
   b.append(sway);
   b.card = c;
-  draggable(b, { tap, start: lift, move: aim, drop });
+  draggable(b, { tap, hold: read, release: unread, start: lift, move: aim, drop });
   b.addEventListener('pointerenter', (ev) => {
     if (ev.pointerType !== 'mouse' || dragging()) return;
     sound('hover');
-    if (selected === null) tipOn(b);
+    tipOn(b);
   });
-  b.addEventListener('pointerleave', () => selected !== b.card.id && hideTip(b));
+  b.addEventListener('pointerleave', () => hideTip(b));
   return b;
 }
 
-const slotOf = (id) => $('hand').querySelector(`[data-id="${id}"]`);
 const tipOn = (b) => showTip(b, { title: cardName(b.card), text: explain(b.card, shown?.rules) });
 
-export function select(id) {
-  if (selected !== null) slotOf(selected)?.classList.remove('selected');
-  hideTip();
-  selected = id;
-  const b = id !== null && slotOf(id);
-  if (b) {
-    b.classList.add('selected');
-    tipOn(b);
-  }
-  showUse();
+// Dito tenuto fermo: la carta si alza e si legge cosa fa, senza giocarla.
+function read(b) {
+  b.classList.add('reading');
+  tipOn(b);
+}
+function unread(b) {
+  b.classList.remove('reading');
+  hideTip(b);
 }
 
-function showUse() {
-  const b = selected !== null && slotOf(selected);
-  $('use').hidden = !b || !usable(b);
-  $('use').textContent = handPick ? 'Scegli' : 'Gioca';
-}
-
-// Un tocco alza la carta e la spiega, il secondo la gioca.
+// Un tocco gioca subito la carta.
 function tap(b) {
-  if (selected !== b.card.id) {
-    sound('click');
-    return select(b.card.id);
-  }
-  if (usable(b)) use(b);
-  else select(null);
+  if (usable(b)) return use(b);
+  sound('dud');
+  animate(b.querySelector('.card'), [{ translate: '-6px 0' }, { translate: '6px 0' }, { translate: '-3px 0' }, { translate: '0 0' }], { duration: 200 });
 }
-export const useSelected = () => selected !== null && use(slotOf(selected));
 
 async function use(b, pile) {
-  select(null);
+  hideTip();
   const sent = handPick ? (api.answer(b.card.id), true) : await api.playCard(b.card, pile);
   if (!sent) letGo(b);
   // Se la mossa viene rifiutata la carta torna comunque in mano.
@@ -644,7 +629,8 @@ export const letGoAll = () => $('hand').querySelectorAll('.held').forEach((b) =>
 const pilesNow = () => (shown?.mini ? [$('mini')] : [...$('piles').children]);
 
 function lift(b) {
-  select(null);
+  b.classList.remove('reading');
+  hideTip();
   document.body.classList.add('dragging');
   sound('draw');
   if (usable(b)) pilesNow().forEach((p) => p.classList.add('drop'));
@@ -718,10 +704,11 @@ function drawHand(v, fresh) {
     return b;
   });
   // Non si spostano i nodi già presenti: interromperebbe un trascinamento in corso.
-  for (const b of [...hand.children]) if (!nodes.includes(b)) b.remove();
+  for (const b of [...hand.children]) if (!nodes.includes(b)) {
+    hideTip(b);
+    b.remove();
+  }
   hand.append(...added);
-  if (selected !== null && !slotOf(selected)) select(null);
-  showUse();
   fitHand();
   if (shown?.side !== v.side && !fresh) return;
   const from = enterFrom ?? rectOf($('deck'));

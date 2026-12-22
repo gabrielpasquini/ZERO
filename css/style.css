@@ -194,8 +194,8 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .slot .card { filter: drop-shadow(0 calc(2 * var(--p)) 0 var(--ink)); transition: transform .1s; pointer-events: none; }
 .slot.no .card { filter: drop-shadow(0 calc(2 * var(--p)) 0 var(--ink)) brightness(.55); }
 .slot.ok .card { transform: translateY(calc(-4 * var(--p))); }
-.slot.selected .card { transform: translateY(calc(-12 * var(--p))); filter: drop-shadow(0 calc(2 * var(--p)) 0 var(--ink)); }
-@media (hover: hover) { .slot:hover:not(.held, .selected) .card { transform: translateY(calc(-7 * var(--p))); } }
+.slot.reading .card { transform: translateY(calc(-12 * var(--p))); filter: drop-shadow(0 calc(2 * var(--p)) 0 var(--ink)); }
+@media (hover: hover) { .slot:hover:not(.held, .reading) .card { transform: translateY(calc(-7 * var(--p))); } }
 .slot:focus-visible { outline-offset: -2px; }
 .slot.held { z-index: 40 !important; cursor: grabbing; transition: none; }
 .slot.held .sway { animation: none; }

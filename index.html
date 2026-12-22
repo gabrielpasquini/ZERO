@@ -8,8 +8,8 @@
   <title>ZERO, il gioco di carte</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=fc1b1495">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=fc1b1495","./js/drag.js":"./js/drag.js?v=fc1b1495","./js/editions.js":"./js/editions.js?v=fc1b1495","./js/engine.js":"./js/engine.js?v=fc1b1495","./js/fx.js":"./js/fx.js?v=fc1b1495","./js/main.js":"./js/main.js?v=fc1b1495","./js/net.js":"./js/net.js?v=fc1b1495","./js/room.js":"./js/room.js?v=fc1b1495","./js/sound.js":"./js/sound.js?v=fc1b1495","./js/sprites.js":"./js/sprites.js?v=fc1b1495","./js/table.js":"./js/table.js?v=fc1b1495","./js/ui.js":"./js/ui.js?v=fc1b1495","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=fc1b1495"}}</script>
+  <link rel="stylesheet" href="css/style.css?v=56452f3e">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=56452f3e","./js/drag.js":"./js/drag.js?v=56452f3e","./js/editions.js":"./js/editions.js?v=56452f3e","./js/engine.js":"./js/engine.js?v=56452f3e","./js/fx.js":"./js/fx.js?v=56452f3e","./js/main.js":"./js/main.js?v=56452f3e","./js/net.js":"./js/net.js?v=56452f3e","./js/room.js":"./js/room.js?v=56452f3e","./js/sound.js":"./js/sound.js?v=56452f3e","./js/sprites.js":"./js/sprites.js?v=56452f3e","./js/table.js":"./js/table.js?v=56452f3e","./js/ui.js":"./js/ui.js?v=56452f3e","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=56452f3e"}}</script>
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -99,7 +99,6 @@
       <div id="hand" role="group" aria-label="Le tue carte"></div>
       <div class="actions">
         <span id="me"></span>
-        <button type="button" id="use" class="btn blue">Gioca</button>
         <button type="button" id="draw" class="btn orange"></button>
         <button type="button" id="call" class="btn red">ULTIMA!</button>
       </div>
@@ -142,7 +141,8 @@
     <p id="rules-text"></p>
     <dl id="rules-cards"></dl>
     <p><b>ULTIMA!</b> Quando resti con una carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e peschi 2 carte.</p>
-    <p><b>Per giocare una carta</b> trascinala o lanciala sul mazzo di scarto. Oppure toccala: si alza, ti dice cosa fa, e con «Gioca» la usi.</p>
+    <p><b>Per giocare una carta</b> trascinala o lanciala sul mazzo di scarto. Oppure toccala: parte subito.</p>
+    <p><b>Per sapere cosa fa</b> passaci sopra con il mouse. Sul telefono tienila premuta senza muoverla.</p>
     <button type="button" class="btn blue" data-close>Ho capito</button>
   </dialog>
 
@@ -152,7 +152,7 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script src="vendor/peerjs.min.js?v=fc1b1495"></script>
-  <script type="module" src="js/main.js?v=fc1b1495"></script>
+  <script src="vendor/peerjs.min.js?v=56452f3e"></script>
+  <script type="module" src="js/main.js?v=56452f3e"></script>
 </body>
 </html>
