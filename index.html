@@ -3,46 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#15324a">
-  <meta name="description" content="ZERO: gioco di carte in pixel per 2-8 giocatori sulla stessa rete. Apri il sito, crea una stanza, gioca.">
+  <meta name="theme-color" content="#17233a">
+  <meta name="description" content="ZERO: gioco di carte in pixel per 2-10 giocatori, in 12 versioni. Apri il sito, crea una stanza, gioca.">
   <title>ZERO, il gioco di carte</title>
   <link rel="icon" href="data:,">
-  <link rel="preload" href="fonts/pixelify-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/pixelify-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+
   <main id="home" class="screen">
+    <div id="fan" aria-hidden="true"></div>
     <canvas class="logo" role="img" aria-label="ZERO"></canvas>
-    <p class="lead">Vince chi resta con zero carte.</p>
     <form id="home-form" class="panel" autocomplete="off">
       <label for="name">Il tuo nome</label>
       <input id="name" maxlength="12" required placeholder="Es. Lucia" autocapitalize="words" enterkeyhint="done">
-      <button type="button" id="create" class="btn main">Crea una stanza</button>
-      <div class="or">oppure</div>
+      <button type="button" id="create" class="btn blue">Crea una stanza</button>
       <div class="join">
         <input id="code" maxlength="4" placeholder="CODICE" aria-label="Codice della stanza" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
-        <button type="submit" id="join" class="btn">Entra</button>
+        <button type="submit" id="join" class="btn orange">Entra</button>
       </div>
     </form>
-    <button type="button" class="link" data-open="rules">Come si gioca</button>
+    <p class="legal">Gioco amatoriale, non affiliato a Mattel. UNO è un marchio di Mattel.</p>
     <noscript>Per giocare serve JavaScript.</noscript>
   </main>
 
   <main id="room" class="screen" hidden>
     <section class="panel invite">
-      <h1>Stanza</h1>
-      <p class="room-code" id="room-code"></p>
+      <p class="room-code" id="room-code" aria-label="Codice della stanza"></p>
       <canvas id="qr" role="img" aria-label="Codice QR per entrare nella stanza"></canvas>
       <p>Inquadra il QR con un altro telefono, oppure apri il sito e scrivi il codice.</p>
-      <button type="button" id="share" class="btn small">Copia il link</button>
+      <button type="button" id="share" class="btn dark">Copia il link</button>
     </section>
-    <section class="panel">
+    <section class="panel choose">
+      <h2>Versione</h2>
+      <div id="editions" role="radiogroup" aria-label="Versione del gioco"></div>
+      <div id="edition-info" class="well">
+        <h3 id="edition-name"></h3>
+        <p id="edition-text"></p>
+        <div id="edition-cards"></div>
+        <div id="edition-options"></div>
+      </div>
+    </section>
+    <section class="panel people">
       <h2>Giocatori <span id="room-count"></span></h2>
       <ul id="room-players" class="players"></ul>
       <div id="host-tools">
-        <button type="button" id="add-bot" class="btn small">Aggiungi un computer</button>
-        <label class="check"><input type="checkbox" id="stack"> <span>I +2 e i +4 si accumulano</span></label>
-        <button type="button" id="start" class="btn main">Inizia la partita</button>
+        <div class="pair">
+          <button type="button" id="add-bot" class="btn dark">+ Computer</button>
+          <button type="button" id="shuffle" class="btn dark">Mescola posti</button>
+        </div>
+        <button type="button" id="start" class="btn blue big">Gioca</button>
       </div>
       <p id="room-wait"></p>
       <button type="button" class="link" data-leave>Esci dalla stanza</button>
@@ -50,36 +62,49 @@
   </main>
 
   <main id="game" class="screen" hidden>
-    <button type="button" id="open-menu" class="btn small" aria-label="Menu">≡</button>
-    <ul id="opponents"></ul>
-    <section id="table">
-      <button type="button" id="deck" class="card" aria-label="Pesca una carta"></button>
-      <div id="discard"><div class="card under"></div><div class="card" id="top" role="img"></div></div>
-      <div id="color"><i class="suit"></i><span></span><i id="dir" role="img"></i></div>
-    </section>
-    <section id="controls">
+    <aside id="side">
+      <div id="banner"><b></b><small></small></div>
+      <div class="stats">
+        <div class="stat" id="stat-color"><small>Colore</small><i class="suit"></i><b></b></div>
+        <div class="stat" id="stat-pending"><small>In arrivo</small><b></b></div>
+        <div class="stat" id="stat-deck"><small>Mazzo</small><b></b></div>
+      </div>
+      <ol id="log" aria-live="polite"></ol>
+      <button type="button" id="open-menu" class="btn orange">Menu</button>
+    </aside>
+    <section id="felt">
+      <ul id="opponents"></ul>
+      <div id="table">
+        <i id="dir" role="img"></i>
+        <button type="button" id="deck" class="card" aria-label="Pesca una carta"></button>
+        <div id="piles"></div>
+        <div id="mini" hidden></div>
+      </div>
       <p id="turn" role="status"></p>
-      <p id="event"></p>
+    </section>
+    <section id="mine">
+      <div id="hand" role="group" aria-label="Le tue carte"></div>
       <div class="actions">
-        <button type="button" id="draw" class="btn"></button>
-        <button type="button" id="call" class="btn main">ULTIMA!</button>
+        <span id="me"></span>
+        <button type="button" id="draw" class="btn blue"></button>
+        <button type="button" id="call" class="btn red">ULTIMA!</button>
       </div>
     </section>
-    <div id="hand" role="group" aria-label="Le tue carte"></div>
+    <div id="chooser" class="panel" role="dialog" aria-labelledby="chooser-title" hidden>
+      <h2 id="chooser-title"></h2>
+      <p id="chooser-text"></p>
+      <div id="chooser-options"></div>
+      <button type="button" id="chooser-cancel" class="link">Annulla</button>
+    </div>
+    <div id="wheel" hidden><canvas width="60" height="60"></canvas><p></p></div>
   </main>
-
-  <dialog id="picker" class="panel">
-    <h2>Scegli il colore</h2>
-    <div class="colors"></div>
-    <button type="button" class="link" data-close>Annulla</button>
-  </dialog>
 
   <dialog id="end" class="panel">
     <h2 id="end-title"></h2>
-    <ol id="end-players" class="players"></ol>
-    <div id="end-host">
-      <button type="button" id="again" class="btn main">Altra partita</button>
-      <button type="button" id="to-lobby" class="btn small">Torna alla stanza</button>
+    <ol id="end-players" class="players well"></ol>
+    <div id="end-host" class="stack">
+      <button type="button" id="again" class="btn blue big">Altra partita</button>
+      <button type="button" id="to-lobby" class="btn orange">Cambia versione</button>
     </div>
     <p id="end-wait">Chi ha creato la stanza può iniziare un'altra partita.</p>
     <button type="button" class="link" data-leave>Esci dalla stanza</button>
@@ -87,24 +112,31 @@
 
   <dialog id="menu" class="panel">
     <h2>Stanza <span id="menu-code"></span></h2>
-    <ul id="menu-players" class="players"></ul>
-    <button type="button" id="sound" class="btn small"></button>
-    <button type="button" class="btn small" data-open="rules">Come si gioca</button>
-    <button type="button" class="btn small" data-leave>Esci dalla stanza</button>
-    <button type="button" class="btn main" data-close>Torna al gioco</button>
+    <ul id="menu-players" class="players well"></ul>
+    <div class="pair">
+      <button type="button" data-toggle="fx" class="btn dark"></button>
+      <button type="button" data-toggle="music" class="btn dark"></button>
+    </div>
+    <button type="button" id="crt" class="btn dark"></button>
+    <button type="button" id="open-rules" class="btn orange">Regole</button>
+    <button type="button" class="btn red" data-leave>Esci dalla stanza</button>
+    <button type="button" class="btn blue" data-close>Torna al gioco</button>
   </dialog>
 
   <dialog id="rules" class="panel">
-    <h2>Come si gioca</h2>
-    <p>Ognuno parte con 7 carte. Al tuo turno gioca una carta dello stesso colore o con lo stesso simbolo di quella sul tavolo. Se non puoi, pesca: se la carta pescata va bene puoi giocarla subito.</p>
+    <h2 id="rules-title"></h2>
+    <p id="rules-text"></p>
     <dl id="rules-cards"></dl>
-    <p><b>ULTIMA!</b> Quando giochi la penultima carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e ne peschi 2.</p>
-    <p><b>Per collegarsi</b> tutti aprono questo sito, meglio se sulla stessa rete Wi-Fi. Chi crea la stanza deve tenere aperta la pagina fino alla fine.</p>
-    <button type="button" class="btn main" data-close>Ho capito</button>
+    <p><b>ULTIMA!</b> Quando resti con una carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e peschi 2 carte.</p>
+    <p>Tieni premuta una carta, o passaci sopra con il mouse, per leggere cosa fa.</p>
+    <button type="button" class="btn blue" data-close>Ho capito</button>
   </dialog>
 
-  <div id="busy" role="status" hidden><p></p><button type="button" id="busy-cancel" class="btn small">Annulla</button></div>
+  <div id="tip" class="panel" role="tooltip" hidden><h3></h3><p></p></div>
+  <div id="busy" role="status" hidden><p></p><button type="button" id="busy-cancel" class="btn orange">Annulla</button></div>
   <div id="toast" role="alert"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="scan" aria-hidden="true"></div>
 
   <script src="vendor/peerjs.min.js"></script>
   <script type="module" src="js/main.js"></script>

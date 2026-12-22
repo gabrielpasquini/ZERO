@@ -1,30 +1,64 @@
 import { cleanCode, CODE_LENGTH, joinRoom, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
-import { isMuted, sound, toggleMute } from './sound.js';
-import { $, busy, closeDialogs, fitHand, initUi, inviteUrl, pickColor, renderGame, renderMenu, renderRoom, resetGame, show, toast } from './ui.js';
+import { isOn, sound, toggle } from './sound.js';
+import { colorOptions, fitHand, pickPile, playerOptions, renderGame, resetGame } from './table.js';
+import { $, busy, cancelChoice, choose, closeDialogs, explain, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
 
-const HOST_KEY = 'zero-stanza'; // stanza che questo tab sta ospitando
+const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
 const TOKEN_KEY = 'zero-posto-'; // posto occupato in una stanza altrui
 
 let session = null; // { isHost, act, leave }
 let state = null; // ultimo stato ricevuto
+let sentAt = -1; // stato per cui è già partita una mossa
 
 const ctx = {
   get isHost() {
     return !!session?.isHost;
   },
-  act: (a) => session?.act(a),
+  act(a) {
+    // Una sola mossa per stato ricevuto: i tocchi ripetuti non contano.
+    if (!state?.game) return;
+    if (a.type !== 'call' && a.type !== 'catch') {
+      if (sentAt === state.game.seq) return;
+      sentAt = state.game.seq;
+    }
+    session?.act(a);
+  },
   kick: (id) => session?.room?.kick(id),
+  setOptions: (o) => session?.room?.setOptions(o),
+  answer: (value) => ctx.act({ type: 'answer', value }),
   async playCard(card) {
-    // La carta può essere diventata giocabile dopo essere stata disegnata: conta lo stato attuale.
-    const now = state?.game?.hand.find((c) => c.id === card.id);
+    // Conta lo stato attuale, non quello di quando la carta è stata disegnata.
+    const v = state?.game;
+    const now = v?.hand.find((c) => c.id === card.id);
     if (!now?.ok) return;
-    const color = card.color === 'w' ? await pickColor() : undefined;
-    if (color !== null) ctx.act({ type: 'play', id: card.id, color });
+    const names = new Map(state.room.players.map((p) => [p.id, p.name]));
+    const name = (seat) => (seat === v.seat ? 'Tu' : names.get(v.players[seat].id));
+    const a = { type: 'play', id: card.id };
+
+    a.flex = !now.plain;
+    if (now.plain && now.flex) {
+      a.flex = await choose({
+        title: 'Come la giochi?', text: explain(now),
+        options: [{ label: 'Normale', value: false, face: 'var(--blue)' }, { label: 'Con energia', value: true, face: 'var(--orange)' }],
+      });
+      if (a.flex === null) return;
+    }
+    if (now.piles && (a.pile = await pickPile(now.piles)) === null) return;
+    for (const need of a.flex ? now.flexNeeds : now.needs) {
+      a[need] = await choose(
+        need === 'color' ? { title: 'Scegli il colore', options: colorOptions(v.side) }
+        : need === 'target' ? { title: 'Su chi?', options: playerOptions(v, name) }
+        : { title: 'Chi incateni?', text: 'Scegli due giocatori.', count: 2, options: playerOptions(v, name, true) },
+      );
+      if (a[need] === null) return;
+    }
+    ctx.act(a);
   },
 };
 
 function render(next) {
+  if (next.game?.seq !== state?.game?.seq) sentAt = -1;
   state = next;
   if (state.game) renderGame(state, ctx);
   else {
@@ -41,7 +75,7 @@ const PROBLEMS = {
   lost: 'La stanza non risponde più. Chi l\'ha creata potrebbe aver chiuso la pagina.',
   closed: 'Chi ha creato la stanza l\'ha chiusa.',
   kicked: 'Sei fuori dalla stanza.',
-  full: 'La stanza è piena: il massimo è 8 giocatori.',
+  full: 'La stanza è piena: il massimo è 10 giocatori.',
   replaced: 'Stai giocando da un\'altra scheda.',
 };
 
@@ -146,7 +180,11 @@ function join(code) {
   };
 }
 
-const onNotice = (msg) => msg.t === 'error' && toast(msg.text);
+function onNotice(msg) {
+  if (msg.t !== 'error') return;
+  sentAt = -1;
+  toast(msg.text);
+}
 
 function leave() {
   session?.leave();
@@ -205,10 +243,10 @@ $('name').addEventListener('keydown', (e) => {
 on('create', create);
 on('busy-cancel', leave);
 on('add-bot', () => session.room.addBot());
+on('shuffle', () => session.room.shuffleSeats());
 on('start', () => session.room.start());
 on('again', () => session.room.start());
 on('to-lobby', () => session.room.toLobby());
-$('stack').addEventListener('change', (e) => session.room.setStack(e.target.checked));
 on('share', async () => {
   const url = inviteUrl(state.room.code);
   try {
@@ -218,29 +256,49 @@ on('share', async () => {
     toast(url);
   }
 });
-on('deck', () => ctx.act({ type: 'draw' }));
-on('draw', () => ctx.act({ type: state.game.drawn !== null ? 'pass' : 'draw' }));
-on('call', () => ctx.act({ type: 'call' }));
+on('deck', () => state.game.canDraw && ctx.act({ type: 'draw' }));
+on('draw', () => {
+  const v = state.game;
+  if (v.ask?.kind === 'second' && v.ask.waiting.includes(v.seat)) ctx.answer(null); // rinuncia alla seconda carta
+  else if (v.canPass || v.canDraw) ctx.act({ type: v.canPass ? 'pass' : 'draw' });
+});
+on('call', () => state.game.canCall && ctx.act({ type: 'call' }));
+on('chooser-cancel', cancelChoice);
 
-const soundLabel = () => ($('sound').textContent = `Suoni: ${isMuted() ? 'no' : 'sì'}`);
+const labels = () => {
+  for (const b of document.querySelectorAll('[data-toggle]')) {
+    const what = b.dataset.toggle;
+    b.textContent = `${what === 'fx' ? 'Suoni' : 'Musica'}: ${isOn(what) ? 'sì' : 'no'}`;
+  }
+  $('crt').textContent = `Effetto schermo: ${document.body.classList.contains('crt') ? 'sì' : 'no'}`;
+};
+document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
+  toggle(b.dataset.toggle);
+  labels();
+}));
+on('crt', () => {
+  localStorage.setItem('zero-crt', document.body.classList.toggle('crt') ? '1' : '0');
+  labels();
+});
 on('open-menu', () => {
-  renderMenu(state, ctx);
-  $('menu').showModal();
+  $('menu-code').textContent = state.room.code;
+  playerList($('menu-players'), state, ctx);
+  openDialog('menu');
 });
-on('sound', () => {
-  toggleMute();
-  soundLabel();
-  sound('call');
+on('open-rules', () => {
+  $('menu').close();
+  showRules(state.room.opts.edition, state.room.opts);
 });
-document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => $(b.dataset.open).showModal()));
+document.addEventListener('click', (e) => e.target.closest('.btn, .edition') && sound('click'));
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', leave));
 // La classifica finale resta aperta finché non si decide cosa fare.
 $('end').addEventListener('cancel', (e) => e.preventDefault());
 addEventListener('resize', fitHand);
 
+document.body.classList.toggle('crt', localStorage.getItem('zero-crt') !== '0');
 initUi();
-soundLabel();
+labels();
 $('name').value = localStorage.getItem('zero-nome') ?? '';
 
 function fromLink() {
@@ -251,8 +309,6 @@ function fromLink() {
   if (sessionStorage.getItem(TOKEN_KEY + code) && $('name').value) join(code);
   else {
     $('home-form').classList.add('invited');
-    $('join').classList.add('main');
-    $('create').classList.remove('main');
   }
 }
 addEventListener('hashchange', fromLink);

@@ -1,139 +1,250 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, botMove, buildDeck, canPlay, newGame, viewFor } from '../js/engine.js';
+import { act, botMove, buildDeck, canPlay, newGame, options, viewFor } from '../js/engine.js';
+import { CARD_NAMES, CARD_TEXT, EDITIONS } from '../js/editions.js';
 
 function rng(seed) {
   return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 2 ** 32;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
 }
 const people = (n) => Array.from({ length: n }, (_, i) => ({ id: 'p' + i }));
 let uid = 1000;
-const card = (s) => ({ id: uid++, color: s[0], value: s.slice(1) });
+const card = (c) => (typeof c === 'string' ? { id: uid++, color: c[0], value: c.slice(1) } : { id: uid++, ...c });
 
-// Partita con mani scelte: setup(['r5 g3', 'b1 b2'], 'r9')
-function setup(hands, topCard, opts) {
-  const s = newGame(people(hands.length), opts, 0, rng(1));
-  hands.forEach((h, i) => (s.players[i].hand = h.split(' ').map(card)));
-  s.discard = [card(topCard)];
-  s.color = topCard[0];
+// Partita con mani scelte: setup('classic', ['r5 g3', 'b1 b2'], 'r9')
+function setup(edition, hands, top, opts) {
+  const s = newGame(people(hands.length), { edition, ...opts }, 0, rng(1));
+  hands.forEach((h, i) => (s.players[i].hand = (Array.isArray(h) ? h : h.split(' ')).map(card)));
+  s.piles[0].cards = [card(top)];
+  s.piles[0].color = top[0];
   return s;
 }
-const play = (s, seat, i = 0, color) => act(s, seat, { type: 'play', id: s.players[seat].hand[i].id, color });
-const total = (s) => s.deck.length + s.discard.length + s.players.reduce((n, p) => n + p.hand.length, 0);
+const r0 = rng(5);
+const play = (s, seat, i = 0, extra = {}) => act(s, seat, { type: 'play', id: s.players[seat].hand[i].id, ...extra }, r0);
+const sizes = (s) => s.players.map((p) => p.hand.length);
+const cards = (s) => [...s.deck, ...s.aside, ...(s.mini?.cards ?? []), ...s.piles.flatMap((p) => p.cards), ...s.players.flatMap((p) => p.hand)];
 
-test('il mazzo ha 108 carte con id unici', () => {
-  const d = buildDeck();
-  assert.equal(d.length, 108);
-  assert.equal(new Set(d.map((c) => c.id)).size, 108);
-  assert.equal(d.filter((c) => c.color === 'w').length, 8);
+test('i mazzi hanno il numero giusto di carte', () => {
+  const want = { classic: 108, flip: 112, mercy: 168, allwild: 112, attack: 112, flex: 104, spin: 112, party: 168, teams: 112, triple: 112, dare: 108, h2o: 112 };
+  for (const [id, n] of Object.entries(want)) assert.equal(buildDeck(id).length, n, id);
+  assert.deepEqual(Object.keys(want).sort(), Object.keys(EDITIONS).sort());
 });
 
-test('si gioca per colore o per valore, solo nel proprio turno', () => {
-  const s = setup(['r5 g9 g3', 'r1 r2'], 'r9');
-  const [a, b, c] = s.players[0].hand;
-  assert.ok(canPlay(s, 0, a));
-  assert.ok(canPlay(s, 0, b));
-  assert.ok(!canPlay(s, 0, c));
+test('ogni carta speciale ha nome e spiegazione', () => {
+  for (const [id, e] of Object.entries(EDITIONS)) {
+    for (const c of [...e.deck(), ...(e.dark?.() ?? [])].flatMap((c) => (c.alt ? [c, c.alt] : [c]))) {
+      if (/^\d$/.test(c.value)) continue;
+      assert.ok(CARD_TEXT[c.value], `${id} ${c.value}`);
+      assert.ok(CARD_NAMES[c.value] || /^\+\d+$/.test(c.value), `${id} ${c.value}`);
+    }
+    for (const v of e.rules) assert.ok(CARD_TEXT[v], `${id} ${v}`);
+  }
+});
+
+test('classica: colore, valore, turno, salta, giro, +2, +4', () => {
+  let s = setup('classic', ['r5 g9 g3', 'r1 r2'], 'r9');
+  assert.deepEqual(options(s, 0).map((c) => c.ok), [true, true, false]);
   assert.ok(play(s, 1));
   assert.equal(play(s, 0, 1), null);
-  assert.equal(s.color, 'g');
+  assert.equal(s.piles[0].color, 'g');
   assert.equal(s.turn, 1);
-});
-
-test('salta, cambio giro e +2', () => {
-  let s = setup(['rskip r1 r1', 'r1 r1', 'r1 r1'], 'r9');
+  s = setup('classic', ['rskip r1 r1', 'r1 r1', 'r1 r1'], 'r9');
   play(s, 0);
   assert.equal(s.turn, 2);
-  s = setup(['rrev r1 r1', 'r1 r1', 'r1 r1'], 'r9');
+  s = setup('classic', ['rrev r1 r1', 'r1 r1', 'r1 r1'], 'r9');
   play(s, 0);
   assert.equal(s.turn, 2);
-  assert.equal(s.dir, -1);
-  s = setup(['r+2 r1 r1', 'r1 r1', 'r1 r1'], 'r9');
-  play(s, 0);
-  assert.equal(s.players[1].hand.length, 4);
-  assert.equal(s.turn, 2);
-});
-
-test('in due il cambio giro vale come salta', () => {
-  const s = setup(['rrev r1 r1', 'r1 r1'], 'r9');
+  s = setup('classic', ['rrev r1 r1', 'r1 r1'], 'r9');
   play(s, 0);
   assert.equal(s.turn, 0);
-});
-
-test('+4 solo senza carte del colore in gioco, e serve un colore', () => {
-  let s = setup(['w+4 r1', 'b1 b1', 'b1 b1'], 'r9');
-  assert.ok(play(s, 0, 0, 'b'));
-  s = setup(['w+4 g1 g2', 'b1 b1', 'b1 b1'], 'r9');
+  s = setup('classic', ['r+2 r1 r1', 'r1 r1', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.deepEqual(sizes(s), [2, 4, 2]);
+  assert.equal(s.turn, 2);
+  s = setup('classic', ['w+4 r1', 'b1 b1'], 'r9');
+  assert.ok(play(s, 0, 0, { color: 'b' }));
+  s = setup('classic', ['w+4 g1 g2', 'b1 b1', 'b1 b1'], 'r9');
   assert.ok(play(s, 0));
-  assert.ok(play(s, 0, 0, 'viola'));
-  assert.equal(play(s, 0, 0, 'b'), null);
-  assert.equal(s.players[1].hand.length, 6);
-  assert.equal(s.color, 'b');
-  assert.equal(s.turn, 2);
+  assert.ok(play(s, 0, 0, { color: 'viola' }));
+  assert.equal(play(s, 0, 0, { color: 'b' }), null);
+  assert.deepEqual(sizes(s), [2, 6, 2]);
 });
 
-test('accumulo: il +2 passa la penalità al successivo', () => {
-  const s = setup(['r+2 r1 r1', 'b+2 b1 b1', 'g1 g1'], 'r9', { stack: true });
+test('varianti: accumulo, 7 e 0, fuori turno', () => {
+  let s = setup('classic', ['r+2 r1 r1', 'b+2 b1 b1', 'g1 g1'], 'r9', { stack: true });
   play(s, 0);
-  assert.equal(s.pending, 2);
   assert.ok(play(s, 1, 1));
-  assert.equal(play(s, 1, 0), null);
-  assert.equal(s.pending, 4);
+  assert.equal(play(s, 1), null);
   assert.equal(act(s, 2, { type: 'draw' }), null);
-  assert.equal(s.players[2].hand.length, 6);
-  assert.equal(s.pending, 0);
+  assert.deepEqual(sizes(s), [2, 2, 6]);
+  assert.equal(s.turn, 0);
+  s = setup('classic', ['r7 r1 r1', 'b1 b1 b1 b1', 'g1 g1'], 'r9', { sevenZero: true });
+  assert.ok(play(s, 0));
+  assert.equal(play(s, 0, 0, { target: 1 }), null);
+  assert.deepEqual(sizes(s), [4, 2, 2]);
+  s = setup('classic', ['r0 r1', 'b1 b1 b1 b1', 'g1 g1 g1'], 'r9', { sevenZero: true });
+  play(s, 0);
+  assert.deepEqual(sizes(s), [3, 1, 4]);
+  s = setup('classic', ['r1 r2 r3', 'b1 b2', 'r9 g1 g2'], 'r9', { jumpIn: true });
+  assert.ok(play(s, 1));
+  assert.equal(play(s, 2), null);
   assert.equal(s.turn, 0);
 });
 
-test('dopo la pesca si può giocare solo la carta pescata, oppure passare', () => {
-  const s = setup(['r5 g3', 'b1 b2'], 'r9');
+test('dopo la pesca si gioca solo la carta pescata, o si passa', () => {
+  const s = setup('classic', ['r5 g3', 'b1 b2'], 'r9');
   s.deck.push(card('r7'));
   assert.ok(act(s, 0, { type: 'pass' }));
   assert.equal(act(s, 0, { type: 'draw' }), null);
-  assert.equal(s.turn, 0);
-  assert.ok(play(s, 0, 0));
-  assert.ok(act(s, 0, { type: 'draw' }));
+  assert.ok(play(s, 0));
   assert.equal(act(s, 0, { type: 'pass' }), null);
   assert.equal(s.turn, 1);
 });
 
-test('chi dimentica ULTIMA può essere scoperto finché non torna il suo turno', () => {
-  let s = setup(['r5 r3', 'r1 r2 r4'], 'r9');
+test('ULTIMA: si può essere scoperti finché non torna il proprio turno', () => {
+  let s = setup('classic', ['r5 r3', 'r1 r2 r4'], 'r9');
   play(s, 0);
   assert.equal(act(s, 1, { type: 'catch', seat: 0 }), null);
   assert.equal(s.players[0].hand.length, 3);
-  assert.ok(act(s, 1, { type: 'catch', seat: 0 }));
-
-  s = setup(['r5 r3', 'r1 r2 r4'], 'r9');
+  s = setup('classic', ['r5 r3', 'r1 r2 r4'], 'r9');
   play(s, 0);
   play(s, 1);
   assert.ok(act(s, 1, { type: 'catch', seat: 0 }));
-
-  s = setup(['r5 r3', 'r1 r2 r4'], 'r9');
+  s = setup('classic', ['r5 r3', 'r1 r2 r4'], 'r9');
   assert.equal(act(s, 0, { type: 'call' }), null);
   play(s, 0);
   assert.ok(act(s, 1, { type: 'catch', seat: 0 }));
 });
 
-test('la vista non rivela le mani degli altri né il mazzo', () => {
-  const s = newGame(people(3), {}, 0, rng(3));
-  const v = JSON.stringify(viewFor(s, 0));
-  const ids = [...v.matchAll(/"id":(\d+)/g)].map((m) => Number(m[1]));
-  for (const c of [...s.players[1].hand, ...s.players[2].hand, ...s.deck]) assert.ok(!ids.includes(c.id));
+test('doppia faccia: Gira ribalta tutto e i colori scuri sono altri', () => {
+  const s = newGame(people(3), { edition: 'flip' }, 0, rng(2));
+  const f = s.deck.findIndex((c) => c.faces[0].value === 'flip' && c.faces[0].color === s.piles[0].color);
+  const flip = f >= 0 ? s.deck.splice(f, 1)[0] : { id: 900, faces: [{ color: s.piles[0].color, value: 'flip' }, { color: 'o', value: '1' }] };
+  s.players[0].hand.push(flip);
+  assert.equal(act(s, 0, { type: 'play', id: flip.id }), null);
+  assert.equal(s.side, 1);
+  assert.ok(options(s, 1).every((c) => 'optvw'.includes(c.color)));
+  assert.ok(viewFor(s, 1).players[0].backs.every((c) => 'rygbw'.includes(c.color)));
 });
 
-test('2000 partite tra computer finiscono senza perdere carte', () => {
-  for (let g = 0; g < 2000; g++) {
-    const r = rng(g + 1);
-    const s = newGame(people(2 + (g % 7)), { stack: g % 2 === 1 }, g, r);
-    let n = 0;
-    while (s.winner === null) {
-      assert.equal(act(s, s.turn, botMove(s, s.turn), r), null);
-      assert.equal(total(s), 108);
-      assert.ok(++n < 5000, 'partita infinita');
-    }
-    assert.equal(s.players[s.winner].hand.length, 0);
+test('senza pietà: accumulo con valore uguale o maggiore, eliminazione a 25', () => {
+  const s = setup('mercy', ['w+6 r1 r1', 'r+4 w+10 b1', Array(20).fill('g1')], 'r9');
+  play(s, 0, 0, { color: 'g' });
+  assert.ok(play(s, 1, 0));
+  assert.equal(play(s, 1, 1, { color: 'b' }), null);
+  assert.equal(s.pending, 16);
+  act(s, 2, { type: 'draw' }, r0);
+  assert.ok(s.players[2].out);
+  assert.equal(s.turn, 0);
+});
+
+test('senza pietà: scarta tutto e roulette', () => {
+  let s = setup('mercy', ['rall r1 r2 g1 g2', 'b1 b2'], 'r9');
+  play(s, 0);
+  assert.equal(s.players[0].hand.length, 2);
+  s = setup('mercy', ['wroulette r1 r2', 'b1 b2', 'b1 b2'], 'r9');
+  play(s, 0);
+  assert.ok(act(s, 2, { type: 'answer', value: 'g' }));
+  assert.equal(act(s, 1, { type: 'answer', value: 'g' }, r0), null);
+  assert.equal(s.players[1].hand.at(-1).color, 'g');
+  assert.equal(s.turn, 2);
+});
+
+test('squadre: metà mano al compagno rimasto senza, vittoria in due', () => {
+  let s = setup('teams', ['r5', 'b1 b2', 'g1 g2 g3 g4 g5', 'b3 b4'], 'r9');
+  play(s, 0);
+  assert.deepEqual(sizes(s), [2, 2, 3, 2]);
+  assert.equal(s.winners, null);
+  s = setup('teams', ['r5', 'b1 b2', 'r1', 'b3 b4'], 'r9');
+  play(s, 0);
+  assert.ok(s.players[0].out);
+  s.turn = 2;
+  play(s, 2);
+  assert.deepEqual(s.winners.toSorted(), [0, 2]);
+});
+
+test('squadre: il +4 di squadra fa rientrare chi era uscito', () => {
+  const s = setup('teams', ['wteam+4 r1 r2', 'b1', 'g1 g2', 'b3'], 'r9');
+  s.players[3].hand = [];
+  s.players[3].out = true;
+  assert.equal(play(s, 0, 0, { color: 'g' }), null);
+  assert.ok(!s.players[3].out);
+  assert.ok(s.players[3].hand.length >= 2);
+});
+
+test('flessibile: il secondo modo spegne l\'energia', () => {
+  const s = setup('flex', [[{ color: 'g', value: '3', alt: { color: 'r', value: '3' } }, 'g1', 'g2'], 'b1 b2', 'b1 b2'], 'r9');
+  assert.ok(play(s, 0));
+  assert.equal(play(s, 0, 0, { flex: true }), null);
+  assert.equal(s.piles[0].color, 'g');
+  assert.equal(s.players[0].power, false);
+});
+
+test('prova: chi rifiuta pesca 2, chi accetta viene giudicato', () => {
+  let s = setup('dare', ['rdare r1 r2', 'b1 b2', 'b1 b2'], 'r9');
+  play(s, 0);
+  act(s, 1, { type: 'answer', value: false });
+  assert.deepEqual(sizes(s), [2, 4, 2]);
+  s = setup('dare', ['rdare r1 r2', 'b1 b2', 'b1 b2'], 'r9');
+  play(s, 0);
+  act(s, 1, { type: 'answer', value: true });
+  assert.ok(act(s, 1, { type: 'answer', value: true }));
+  act(s, 0, { type: 'answer', value: true });
+  assert.deepEqual(sizes(s), [2, 2, 2]);
+  assert.equal(s.turn, 2);
+});
+
+test('festa: dito puntato, mucchio e catena', () => {
+  let s = setup('party', ['rpoint r1 r2', 'b1 b2', 'b1 b2'], 'r9');
+  play(s, 0);
+  for (const [i, v] of [[0, 1], [1, 2], [2, 1]]) assert.equal(act(s, i, { type: 'answer', value: v }), null);
+  assert.deepEqual(sizes(s), [2, 4, 3]);
+  s = setup('party', ['wpileup r1 r2', 'b1 b2', 'g1 g2'], 'r9');
+  s.deck.push(card('b5'));
+  play(s, 0);
+  assert.equal(play(s, 1), null);
+  assert.ok(play(s, 2));
+  act(s, 2, { type: 'draw' });
+  assert.deepEqual(sizes(s), [2, 1, 4]);
+  s = setup('party', ['wtogether r1 r2', 'b1 b2', 'g1 g2'], 'r9');
+  assert.equal(play(s, 0, 0, { color: 'y', pair: [1, 2] }), null);
+  s.deck.push(card('g1'), card('g2'));
+  act(s, 1, { type: 'draw' });
+  assert.deepEqual(sizes(s), [2, 3, 3]);
+});
+
+test('la vista non rivela le mani degli altri né il mazzo', () => {
+  for (const edition of Object.keys(EDITIONS)) {
+    const s = newGame(people(4), { edition }, 0, rng(3));
+    const ids = [...JSON.stringify(viewFor(s, 0)).matchAll(/"id":(\d+)/g)].map((m) => Number(m[1]));
+    for (const c of [...s.players.slice(1).flatMap((p) => p.hand), ...s.deck]) assert.ok(!ids.includes(c.id), edition);
   }
 });
+
+for (const edition of Object.keys(EDITIONS)) {
+  test(`${edition}: 400 partite tra computer finiscono senza perdere carte`, () => {
+    for (let g = 0; g < 400; g++) {
+      const r = rng(g + 1);
+      const n = EDITIONS[edition].players ?? 2 + (g % 9);
+      const s = newGame(people(n), { edition, stack: g % 2, sevenZero: g % 3 === 0, jumpIn: g % 5 === 0, drawUntil: g % 4 === 0 }, g, r);
+      const all = cards(s).length;
+      let moves = 0;
+      while (!s.winners) {
+        const waiting = s.ask ? s.ask.seats.find((i) => s.ask.answers[i] === undefined) : s.turn;
+        const m = botMove(s, waiting, r);
+        const err = act(s, waiting, m, r);
+        assert.equal(err, null, `${err} ${JSON.stringify(m)} partita ${g}`);
+        const now = cards(s);
+        assert.equal(now.length, all);
+        assert.equal(new Set(now.map((c) => c.id)).size, all);
+        for (let i = 0; i < n; i++) JSON.stringify(viewFor(s, i));
+        assert.ok(++moves < 6000, `partita infinita ${g}`);
+      }
+      if (!s.rules.mercy) for (const w of s.winners) assert.equal(s.players[w].hand.length, 0);
+    }
+  });
+}

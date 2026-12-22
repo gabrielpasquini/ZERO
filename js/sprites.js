@@ -8,8 +8,16 @@ export const PALETTE = {
   g: { base: '#3f9a4c', dark: '#246b4b', light: '#6dbd55' },
   b: { base: '#2c79c4', dark: '#23509a', light: '#53a5e0' },
   w: { base: '#2d2440', dark: '#1b1626', light: '#463a60' },
+  // Lato scuro
+  o: { base: '#d9622b', dark: '#8f3327', light: '#f58a3c' },
+  p: { base: '#c93d86', dark: '#7d2268', light: '#ec6aa8' },
+  t: { base: '#1f9a96', dark: '#156072', light: '#45c9b0' },
+  v: { base: '#7a4fc0', dark: '#472c86', light: '#a37be6' },
 };
-export const COLOR_NAMES = { r: 'Rosso', y: 'Giallo', g: 'Verde', b: 'Blu' };
+export const COLOR_NAMES = {
+  r: 'Rosso', y: 'Giallo', g: 'Verde', b: 'Blu',
+  o: 'Arancio', p: 'Rosa', t: 'Turchese', v: 'Viola',
+};
 
 export const CARD_W = 38;
 export const CARD_H = 56;
@@ -50,14 +58,17 @@ const SUITS = {
   y: '..###..|.#...#.|#..#..#|#.###.#|#..#..#|.#...#.|..###..', // denaro
   g: '....##.|...####|...####|..####.|.###...|###....|##.....', // bastone
   b: '.....##|....###|#..###.|.####..|..##...|.#.##..|#....#.', // spada
+  o: '...#...|..##...|..###..|.##.##.|.#...#.|.##.##.|..###..', // fiamma
+  p: '.##.##.|#######|#######|#######|.#####.|..###..|...#...', // cuore
+  t: '...#...|..###..|.#####.|#######|.#####.|..###..|...#...', // diamante
+  v: '..###..|.###...|###....|###....|###...#|.#####.|..###..', // luna
 };
 
-// Simboli grandi disegnati alla risoluzione finale.
-const BIG = {
-  skip:
-    '......#########......|....#############....|...###############...|..#####.......#####..|.#####..........####.|.######.........####.|####.###........#####|####..###........####|###....###........###|###.....###.......###|###......###......###|###.......###.....###|###........###....###|####........###..####|#####........###.####|.####.........######.|.####..........#####.|..#####.......#####..|...###############...|....#############....|......#########......',
-  rev:
-    '......####...........|.....#####...........|....######...........|...##############....|..################...|.##################..|..################...|...##############....|....######...........|.....#####...........|......####.####......|...........#####.....|...........######....|....##############...|...################..|..##################.|...################..|....##############...|...........######....|...........#####.....|...........####......',
+// Piccoli segni in alto a destra.
+const MARKS = {
+  spin: '.####..|#....#.|#.##..#|#.#.#.#|#..##.#|.#....#|..####.',
+  power: '...##..|..##...|.##....|.#####.|...##..|..##...|.##....',
+  pass: '..#....|.######|..#....|.......|....#..|######.|....#..',
 };
 
 const parse = (text) => text.split('|').map((row) => [...row].map((c) => c === '#'));
@@ -87,6 +98,76 @@ function scale(grid, k) {
   return out;
 }
 
+// Simboli grandi, costruiti con poche forme su una griglia di 21x21.
+function shape(draw, size = 21) {
+  const g = Array.from({ length: size }, () => Array(size).fill(false));
+  const paint = (test, on = true) => g.forEach((row, y) => row.forEach((_, x) => test(x, y) && (row[x] = on)));
+  draw({
+    paint,
+    disc: (cx, cy, r, on) => paint((x, y) => Math.hypot(x - cx, y - cy) <= r, on),
+    ring: (cx, cy, r, w) => paint((x, y) => { const d = Math.hypot(x - cx, y - cy); return d <= r && d > r - w; }),
+    rect: (x0, y0, w, h, on) => paint((x, y) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h, on),
+    line: (x1, y1, x2, y2, w, on) => paint((x, y) => {
+      const k = Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)));
+      return Math.hypot(x - x1 - k * (x2 - x1), y - y1 - k * (y2 - y1)) <= w / 2;
+    }, on),
+    text: (value, k, cx, cy, on) => {
+      const w = word(value, k);
+      const x0 = Math.round(cx - w[0].length / 2), y0 = Math.round(cy - w.length / 2);
+      w.forEach((row, y) => row.forEach((v, x) => v && g[y0 + y] && x0 + x >= 0 && x0 + x < size && (g[y0 + y][x0 + x] = on)));
+    },
+  });
+  return g;
+}
+
+const arrow = (d, x1, y1, x2, y2, w = 3, head = 5) => {
+  d.line(x1, y1, x2, y2, w);
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  for (const s of [-1, 1]) d.line(x2, y2, x2 - head * Math.cos(a + s * 0.8), y2 - head * Math.sin(a + s * 0.8), w);
+};
+const cross = (d) => {
+  d.ring(10, 10, 8, 2);
+  for (const [a, b, c, e] of [[10, 0, 10, 5], [10, 15, 10, 20], [0, 10, 5, 10], [15, 10, 20, 10]]) d.line(a, b, c, e, 2);
+};
+const drop = (d) => {
+  d.disc(10, 13, 7);
+  d.paint((x, y) => y < 13 && y >= 0 && Math.abs(x - 10) <= (y + 1) * 0.52);
+};
+const burst = (d) => d.paint((x, y) => Math.hypot(x - 10, y - 10) <= 9 + 1.6 * Math.cos(Math.atan2(y - 10, x - 10) * 8));
+const person = (d, x, y) => {
+  d.disc(x, y, 3);
+  d.paint((i, j) => j > y + 3 && j <= y + 10 && Math.hypot((i - x) / 5, (j - y - 9) / 5) <= 1);
+};
+
+const ICONS = {
+  skip: (d) => { d.ring(10, 10, 10.4, 3.4); d.line(4, 4, 16, 16, 3); },
+  rev: (d) => { arrow(d, 5, 6, 19, 6); arrow(d, 15, 14, 1, 14); },
+  skipall: (d) => { d.ring(10, 10, 10.4, 2.4); d.ring(10, 10, 6, 2); d.line(3, 3, 17, 17, 3); },
+  skip2: (d) => { d.ring(6, 6, 6.4, 2.4); d.line(3, 3, 9, 9, 2); d.ring(14, 14, 6.4, 2.4); d.line(11, 11, 17, 17, 2); },
+  flip: (d) => { d.rect(4, 1, 13, 19); d.paint((x, y) => x > 5 && x < 15 && y > 2 && y < 18 && x + y * 0.5 > 15, false); },
+  all: (d) => { for (const x of [0, 7, 14]) d.rect(x, 0, 6, 10); arrow(d, 10, 11, 10, 18, 3, 6); },
+  roulette: (d) => { d.ring(10, 10, 10.4, 2); d.paint((x, y) => Math.hypot(x - 10, y - 10) < 8 && Math.floor((Math.atan2(y - 10, x - 10) / Math.PI + 1) * 4 + 0.01) % 2 === 0); d.disc(10, 10, 2.5); },
+  swap: (d) => { arrow(d, 5, 19, 5, 2); arrow(d, 15, 1, 15, 18); },
+  hit1: (d) => { burst(d); d.text('1', 1, 10.5, 10.5, false); },
+  hit2: (d) => { burst(d); d.text('2', 1, 10.5, 10.5, false); },
+  attack: (d) => { cross(d); d.disc(10, 10, 3); },
+  revskip: (d) => { arrow(d, 3, 4, 18, 4); d.ring(10, 14, 6.4, 2.4); d.line(7, 11, 13, 17, 2); },
+  allflip: (d) => { d.line(13, 0, 5, 11, 4); d.line(5, 11, 15, 9, 4); d.line(15, 9, 7, 20, 4); },
+  spin: (d) => d.paint((x, y) => { const r = Math.hypot(x - 10, y - 10); return r <= 10.4 && (Math.atan2(y - 10, x - 10) / (2 * Math.PI) + 1 + r / 6.4) % 1 < 0.55; }),
+  point: (d) => { d.rect(1, 7, 19, 5); d.rect(1, 7, 11, 12); d.rect(3, 4, 5, 4); for (const y of [12, 15]) d.rect(7, y, 5, 1, false); },
+  pileup: (d) => [2, 7, 12, 17].forEach((y, i) => d.rect([4, 1, 5, 2][i], y, 14, 3)),
+  together: (d) => { d.ring(6, 10, 6.4, 2.6); d.ring(14, 10, 6.4, 2.6); },
+  team: (d) => { person(d, 5, 6); person(d, 15, 6); },
+  two: (d) => { d.rect(2, 1, 11, 15); d.rect(4, 3, 7, 11, false); d.rect(8, 5, 11, 15); },
+  clear: (d) => { for (const a of [0, 1, 2]) { const [x, y] = [Math.cos(a * Math.PI / 3 + Math.PI / 2) * 10, Math.sin(a * Math.PI / 3 + Math.PI / 2) * 10]; d.line(10 - x, 10 - y, 10 + x, 10 + y, 2); } d.ring(10, 10, 6, 1.6); },
+  give: (d) => { d.rect(2, 8, 17, 12); d.rect(0, 5, 21, 5); d.rect(9, 5, 3, 15, false); d.ring(7, 3, 3.4, 1.8); d.ring(13, 3, 3.4, 1.8); },
+  dare: (d) => { d.paint((x, y) => y <= 13 && Math.abs(x - 10) <= 3.6 - y * 0.14); d.disc(10, 18, 2.4); },
+  until: (d) => { d.ring(8, 8, 8.4, 2.8); d.line(14, 14, 19, 19, 4); d.disc(8, 8, 2.6); },
+  rain1: (d) => { drop(d); d.text('1', 1, 10.5, 13, false); },
+  rain2: (d) => { drop(d); d.text('2', 1, 10.5, 13, false); },
+};
+ICONS.wdare = ICONS.dare;
+
 function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -107,7 +188,7 @@ function outlined(ctx, grid, x, y, color, shadow = 1) {
 }
 
 function word(chars, k) {
-  const grids = [...chars].map((c) => scale(parse(GLYPHS[c]), k));
+  const grids = [...chars].map((c) => (k === 1 ? parse(GLYPHS[c]) : scale(parse(GLYPHS[c]), k)));
   return grids[0].map((_, y) => grids.flatMap((g, i) => (i ? [false, ...g[y]] : g[y])));
 }
 
@@ -136,8 +217,8 @@ function blank(palette) {
   return [c, ctx];
 }
 
-function corners(ctx, label, suit) {
-  const draw = () => {
+function corners(ctx, label, main, other) {
+  const draw = (suit) => {
     let x = 5;
     for (const ch of label) {
       stamp(ctx, parse(SMALL[ch]), x + 1, 6, INK);
@@ -150,11 +231,11 @@ function corners(ctx, label, suit) {
       stamp(ctx, parse(SUITS[suit]), 4, y, CREAM);
     }
   };
-  draw();
+  draw(main);
   ctx.save();
   ctx.translate(CARD_W, CARD_H);
   ctx.rotate(Math.PI);
-  draw();
+  draw(other ?? main);
   ctx.restore();
 }
 
@@ -176,9 +257,10 @@ function slice(ctx, cx, cy, rx, ry) {
   }
 }
 
-function quarters(ctx) {
+function quarters(ctx, colors) {
   const cx = 19, cy = 28;
-  [['r', -1, -1], ['y', 1, -1], ['g', -1, 1], ['b', 1, 1]].forEach(([c, sx, sy]) => {
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy], i) => {
+    const c = colors[i];
     for (let y = 0; y < 17; y++)
       for (let x = 0; x < 13; x++) {
         if ((x / 13) ** 2 + (y / 17) ** 2 > 1) continue;
@@ -188,25 +270,40 @@ function quarters(ctx) {
   });
 }
 
-function drawCard({ color, value }) {
-  const [c, ctx] = blank(PALETTE[color]);
-  const center = (grid, tint = CREAM) =>
-    outlined(ctx, grid, Math.round((CARD_W - grid[0].length) / 2), Math.round((CARD_H - grid.length) / 2), tint);
-
-  if (color === 'w') {
-    quarters(ctx);
-    if (value === '+4') {
-      center(word('+4', 2));
-      corners(ctx, '+4');
-    } else {
-      [['r', 9, 16], ['y', 22, 16], ['g', 9, 33], ['b', 22, 33]].forEach(([s, x, y]) => stamp(ctx, parse(SUITS[s]), x, y, CREAM));
-    }
-    return c;
+// Simbolo centrale di una carta.
+function symbol(value) {
+  if (ICONS[value]) return shape(ICONS[value]);
+  const plus = value.match(/\+\d+$/)?.[0] ?? { all1: '+1', all2: '+2' }[value];
+  if (plus === '+10') {
+    // Tre cifre: il più resta piccolo per stare nella carta.
+    const small = parse(GLYPHS['+']);
+    return word('10', 2).map((row, y) => [...(small[y - 4] ?? Array(5).fill(false)), ...row]);
   }
-  if (BIG[value]) center(parse(BIG[value]));
-  else if (value === '+2') center(word('+2', 2));
-  else center(word(value, 3));
-  corners(ctx, BIG[value] ? '' : value, color);
+  if (plus) return word(plus, 2);
+  return word(value, 3);
+}
+
+function drawCard({ color, value, mark, alt, night }) {
+  const [c, ctx] = blank(PALETTE[color]);
+  const put = (grid, cy = CARD_H / 2) => outlined(ctx, grid, Math.round((CARD_W - grid[0].length) / 2), Math.round(cy - grid.length / 2), CREAM);
+  const above = { 'r+4': 'rev', 't+2': 'attack', 't+4': 'attack', 'team+4': 'team', all1: 'team', all2: 'team' }[value];
+  const label = /^\d$/.test(value) ? value : (value.match(/\+\d+$/)?.[0] ?? '');
+
+  if (color === 'w') quarters(ctx, night ? 'optv' : 'rygb');
+  if (alt && alt.color !== color) {
+    // Carta flessibile: mezza carta dell'altro colore.
+    ctx.fillStyle = PALETTE[alt.color].base;
+    for (let y = 0; y < CARD_H - 8; y++) for (let x = 0; x < CARD_W - 8; x++) if (x + y * 0.66 > 32) ctx.fillRect(4 + x, 4 + y, 1, 1);
+  }
+  if (color === 'w' && value === 'wild') {
+    [[9, 16], [22, 16], [9, 33], [22, 33]].forEach(([x, y], i) => stamp(ctx, parse(SUITS[(night ? 'optv' : 'rygb')[i]]), x, y, CREAM));
+  } else if (above) {
+    put(symbol(above), 20);
+    put(symbol(value), 40);
+  } else put(symbol(value));
+  corners(ctx, above ? '' : label, color === 'w' ? null : color, alt && alt.color !== color ? alt.color : null);
+  if (mark && MARKS[mark]) outlined(ctx, parse(MARKS[mark]), CARD_W - 13, 6, PALETTE.y.light);
+  if (alt && alt.color === color) outlined(ctx, parse(MARKS.power), CARD_W - 13, 6, PALETTE.y.light);
   return c;
 }
 
@@ -216,21 +313,37 @@ function drawBack() {
   return c;
 }
 
+// Ingrandita a pixel interi, così resta nitida anche quando la carta ruota.
+function enlarge(c, k = 5) {
+  const [big, ctx] = canvas(c.width * k, c.height * k);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(c, 0, 0, big.width, big.height);
+  return big;
+}
+
 const cache = new Map();
 const cached = (key, draw) => {
   if (!cache.has(key)) cache.set(key, `url(${draw().toDataURL()})`);
   return cache.get(key);
 };
 
-export const cardImage = (card) => cached(card.color + card.value, () => drawCard(card));
-export const backImage = () => cached('back', drawBack);
+const cardKey = (c) => [c.color, c.value, c.mark, c.alt?.color, c.alt?.value, c.night].join();
+export const cardImage = (card) => cached(cardKey(card), () => enlarge(drawCard(card)));
+export const backImage = () => cached('back', () => enlarge(drawBack()));
 
 export const suitImage = (color) =>
   cached('suit' + color, () => {
     const [c, ctx] = canvas(11, 11);
     rounded(ctx, 0, 0, 11, 11, INK);
     rounded(ctx, 1, 1, 9, 9, PALETTE[color].base);
-    stamp(ctx, parse(SUITS[color]), 2, 2, CREAM);
+    if (SUITS[color]) stamp(ctx, parse(SUITS[color]), 2, 2, CREAM);
+    return enlarge(c);
+  });
+
+export const markImage = (name) =>
+  cached('mark' + name, () => {
+    const [c, ctx] = canvas(10, 11);
+    outlined(ctx, parse(MARKS[name]), 1, 1, PALETTE.y.light);
     return c;
   });
 
@@ -238,26 +351,6 @@ export const arrowImage = () =>
   cached('arrow', () => {
     const [c, ctx] = canvas(17, 11);
     outlined(ctx, parse('........##.....|........####...|.############..|.#############.|.############..|........####...|........##.....'), 1, 1, CREAM);
-    return c;
-  });
-
-// Piastrella di maiolica per lo sfondo.
-export const tileImage = () =>
-  cached('tile', () => {
-    const [c, ctx] = canvas(32, 32);
-    ctx.fillStyle = '#15324a';
-    ctx.fillRect(0, 0, 32, 32);
-    ctx.fillStyle = '#1b3d58';
-    for (let y = 0; y < 32; y++)
-      for (let x = 0; x < 32; x++) {
-        const u = Math.abs(x - 15.5), v = Math.abs(y - 15.5);
-        const diamond = Math.floor(u + v);
-        const petal = Math.min(u, v) < 1 + Math.max(u, v) / 3 && u + v < 9;
-        if (diamond === 14 || diamond === 15 || petal || diamond > 27) ctx.fillRect(x, y, 1, 1);
-      }
-    ctx.fillStyle = '#112a40';
-    ctx.fillRect(0, 0, 32, 1);
-    ctx.fillRect(0, 0, 1, 32);
     return c;
   });
 
@@ -286,3 +379,26 @@ export function drawQr(c, qr) {
   ctx.fillStyle = INK;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) ctx.fillRect(x + m, y + m, 1, 1);
 }
+
+const WHEEL_LABELS = { swap: 'swap', discard: 'all', double: 'two', choose: 'until' };
+export function drawWheel(c, slots) {
+  const ctx = c.getContext('2d');
+  const R = 29, n = slots.length, colors = { swap: 'v', discard: 't', double: 'o', choose: 'p' };
+  ctx.clearRect(0, 0, 60, 60);
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {
+    const d = Math.hypot(x - 29.5, y - 29.5);
+    if (d > R + 0.5) continue;
+    // Lo spicchio 0 è centrato in alto e si procede in senso orario.
+    const turn = (Math.atan2(x - 29.5, 29.5 - y) / (2 * Math.PI) + 1 + 0.5 / n) % 1;
+    const s = slots[Math.floor(turn * n)];
+    ctx.fillStyle = d > R - 1.5 || d < 4 ? INK : d < 5.5 ? CREAM : PALETTE[colors[s] ?? s].base;
+    ctx.fillRect(x, y, 1, 1);
+  }
+  slots.forEach((s, i) => {
+    const a = (i / n) * 2 * Math.PI;
+    const g = SUITS[s] ? parse(SUITS[s]) : shrink(shape(ICONS[WHEEL_LABELS[s]]));
+    stamp(ctx, g, Math.round(29.5 + Math.sin(a) * 19 - g[0].length / 2), Math.round(29.5 - Math.cos(a) * 19 - g.length / 2), CREAM);
+  });
+}
+// Riduce a metà un simbolo grande.
+const shrink = (g) => Array.from({ length: 10 }, (_, y) => Array.from({ length: 10 }, (_, x) => g[y * 2][x * 2] || g[y * 2 + 1][x * 2 + 1]));

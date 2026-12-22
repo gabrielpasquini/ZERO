@@ -1,7 +1,7 @@
 // Collegamento WebRTC. Chi crea la stanza riceve le connessioni di tutti gli altri (stella).
 import { PEER_OPTIONS } from './config.js';
 
-const PREFIX = 'zero-carte-1-';
+const PREFIX = 'zero-carte-2-';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // senza vocali: niente parole per caso
 export const CODE_LENGTH = 4;
 
