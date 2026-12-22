@@ -1,9 +1,10 @@
 // Il tavolo di gioco: disegna lo stato ricevuto e anima ciò che è successo. Non conosce le regole.
 import { CARD_NAMES, DARES, EDITIONS, WHEEL, WHEEL_TEXT } from './editions.js';
-import { animate, burst, confetti, mood, pop, popup, shake, wait } from './fx.js';
-import { arrowImage, backImage, COLOR_NAMES, drawWheel, markImage, PALETTE, suitImage } from './sprites.js';
+import { animate, burst, calm, confetti, mood, pop, popup, shake, wait } from './fx.js';
+import { arrowImage, backImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage } from './sprites.js';
 import { sound } from './sound.js';
-import { $, attachTip, cancelChoice, cardEl, cardName, choose, closeDialog, el, explain, hideTip, openDialog, playerList, show } from './ui.js';
+import { draggable, dragging, place, targetOf } from './drag.js';
+import { $, cancelChoice, cardEl, cardName, choose, closeDialog, el, explain, hideTip, openDialog, playerList, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
 const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
@@ -16,9 +17,15 @@ let handPick = null; // carte che si possono scegliere per rispondere a una doma
 let askShown = null;
 let pilePick = null;
 let enterFrom = null; // da dove arrivano le nuove carte in mano
+let selected = null; // id della carta alzata
+let manual = false; // il giocatore ha riordinato la mano
+let order = []; // ordine della mano scelto trascinando
+let api = null; // funzioni di main.js
 
 export function resetGame() {
-  shown = askShown = handPick = pilePick = enterFrom = null;
+  shown = askShown = handPick = pilePick = enterFrom = selected = null;
+  order = [];
+  manual = false;
   queue = [];
   cancelChoice();
   hideTip();
@@ -35,6 +42,7 @@ async function run() {
   running = true;
   while (queue.length) {
     const [state, ctx] = queue.shift();
+    api = ctx;
     const v = state.game;
     const fresh = !shown || shown.seq > v.seq || shown.edition !== v.edition || shown.players.map((p) => p.id).join() !== v.players.map((p) => p.id).join();
     if (fresh) {
@@ -122,24 +130,68 @@ const rectOf = (e) => e?.getBoundingClientRect();
 const seatEl = (seat) => (seat === shown?.seat ? $('hand') : document.querySelector(`.opp[data-seat="${seat}"]`));
 const seatRect = (seat) => rectOf(seatEl(seat));
 
-async function fly(image, from, to, { delay = 0, ms = 300, spin = 0 } = {}) {
-  if (!from || !to) return;
+const center = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+
+function flyer(image) {
   const c = typeof image === 'string' ? el('span', 'card') : cardEl(image);
   if (typeof image === 'string') c.style.backgroundImage = image;
   c.classList.add('fly');
-  c.style.opacity = 0;
   document.body.append(c);
+  return c;
+}
+
+// Passaggio semplice da un punto all'altro, per carte pescate e scambiate.
+async function fly(image, from, to, { delay = 0, ms = 260 } = {}) {
+  if (!from || !to) return;
+  const c = flyer(image);
   const w = c.offsetWidth, h = c.offsetHeight;
-  const at = (r, s, a, dy = 0) => `translate(${r.x + r.width / 2 - w / 2}px, ${r.y + r.height / 2 - h / 2 + dy}px) scale(${s}) rotate(${a}deg)`;
-  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, width: (from.width + to.width) / 2, height: (from.height + to.height) / 2 };
-  const size = Math.min(1, Math.max(0.35, from.height / h));
-  await animate(c, [
-    { transform: at(from, size, 0), opacity: 1, easing: 'ease-out' },
-    { transform: at(mid, 1.15, spin / 2, -40), opacity: 1, easing: 'ease-in' },
-    { transform: at(to, to.height < h * 0.8 ? 0.4 : 1, spin), opacity: 1 },
-  ], { duration: ms, delay, fill: 'both' });
+  const at = (r) => `translate(${center(r)[0] - w / 2}px, ${center(r)[1] - h / 2}px) scale(${Math.min(1, Math.max(0.4, r.height / h))})`;
+  c.style.opacity = 0;
+  await animate(c, [{ transform: at(from), opacity: 1 }, { transform: at(to), opacity: 1 }], { duration: ms, delay, easing: 'cubic-bezier(.3, .1, .3, 1)' });
   c.remove();
 }
+
+// Carta giocata: una molla la tira sul mazzo di scarto, inclinandola secondo la velocità.
+// Se è stata lanciata parte già con lo slancio della mano.
+function toss(card, from, to, { vx = 0, vy = 0, angle = 0 } = {}) {
+  if (!from || !to || calm() || document.hidden) return Promise.resolve();
+  const c = flyer(card);
+  const w = c.offsetWidth, h = c.offsetHeight;
+  let [x, y] = center(from);
+  const [tx, ty] = center(to);
+  let size = Math.min(1.08, Math.max(0.35, from.height / h));
+  let last = performance.now();
+  const begin = last;
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(guard);
+      c.remove();
+      resolve();
+    };
+    const guard = setTimeout(done, 900);
+    const step = (now) => {
+      if (!c.isConnected) return;
+      let dt = Math.min(40, now - last) / 1000;
+      last = now;
+      for (; dt > 0; dt -= 0.008) {
+        const s = Math.min(dt, 0.008);
+        vx += ((tx - x) * 520 - vx * 38) * s;
+        vy += ((ty - y) * 520 - vy * 38) * s;
+        x += vx * s;
+        y += vy * s;
+      }
+      angle += (Math.max(-22, Math.min(22, vx * 0.012)) - angle) * 0.3;
+      size += (1 - size) * 0.25;
+      c.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) rotate(${angle}deg) scale(${size})`;
+      if (Math.hypot(tx - x, ty - y) < 3 && now - begin > 60) done();
+      else requestAnimationFrame(step);
+    };
+    step(last);
+  });
+}
+
+// La carta si schiaccia toccando il tavolo.
+const land = (e) => animate(e, [{ scale: '1.1 .9' }, { scale: '.96 1.05' }, { scale: '1 1' }], { duration: 170 });
 
 const LABELS = { skipall: 'Salta tutti!', rev: 'Cambio giro!', swap: 'Scambio!', rotate: 'Si gira!', flip: 'Gira!', dump: 'Scarta tutto!', recharge: 'Energia!', cool: 'Fresca!' };
 
@@ -158,21 +210,22 @@ async function play({ game: v }, name) {
         const slot = $('hand').querySelector(`[data-id="${e.card.id}"]`);
         const from = rectOf(slot?.querySelector('.card')) ?? at;
         const goal = e.mini ? $('mini') : pileEl(e.pile);
-        if (slot) slot.style.visibility = 'hidden';
-        await fly(e.card, from, rectOf(goal), { spin: Math.random() * 16 - 8 });
+        const push = slot?.push;
         slot?.remove();
+        if (slot) fitHand();
+        await toss(e.card, from, rectOf(goal), push);
         if (!e.mini) setPile(goal, e.card);
+        land(goal);
         const special = !/^\d$/.test(e.card.value);
         sound(special ? 'power' : 'play');
         if (special) sound('play');
-        pop(goal, special ? 1.25 : 1.12);
         burst(rectOf(goal), e.color, special ? 34 : 12, special ? 2.2 : 1.2);
         if (special) {
           shake($('felt'), 7);
           popup(CARD_NAMES[e.flex ? e.card.alt.value : e.card.value] ?? e.card.value, rectOf(goal), GOLD);
         }
         if (!e.mini && PALETTE[e.color]) mood(e.color);
-        await wait(special ? 260 : 60);
+        await wait(special ? 220 : 40);
         break;
       }
       case 'draw':
@@ -185,7 +238,7 @@ async function play({ game: v }, name) {
         if (mine) break; // le carte entrano nella mano al prossimo disegno
         for (let i = 0; i < Math.min(e.n, 8); i++) {
           setTimeout(() => sound('draw'), i * 70);
-          fly(backImage(), rectOf($('deck')), at, { delay: i * 70, spin: 120 });
+          fly(backImage(), rectOf($('deck')), at, { delay: i * 70 });
         }
         await wait(280 + Math.min(e.n, 8) * 70);
         break;
@@ -305,14 +358,29 @@ function flyFinger(from, to) {
 async function spinWheel(slot, who) {
   const box = $('wheel');
   const [canvas, text] = box.children;
-  drawWheel(canvas, WHEEL);
+  drawWheel(canvas, WHEEL, 0);
   text.textContent = who === 'Tu' ? 'Giri la ruota…' : `${who} gira la ruota…`;
   box.hidden = false;
   const step = 360 / WHEEL.length;
   const end = 360 * 4 - slot * step;
-  for (let i = 0; i < 14; i++) setTimeout(() => sound('tick'), 1900 * (1 - (1 - i / 14) ** 0.45));
-  canvas.style.transform = `rotate(${end}deg)`;
-  await animate(canvas, [{ transform: 'rotate(0)' }, { transform: `rotate(${end}deg)` }], { duration: 2000, easing: 'cubic-bezier(.12, .7, .2, 1)' });
+  const begin = performance.now();
+  let ticks = 0;
+  if (!calm() && !document.hidden) {
+    await Promise.race([wait(2400), new Promise((resolve) => {
+      const turn = (now) => {
+        const k = Math.min(1, (now - begin) / 2000);
+        const angle = end * (1 - (1 - k) ** 3);
+        drawWheel(canvas, WHEEL, angle);
+        const n = Math.floor(angle / step);
+        if (n !== ticks) sound('tick');
+        ticks = n;
+        if (k < 1) requestAnimationFrame(turn);
+        else resolve();
+      };
+      requestAnimationFrame(turn);
+    })]);
+  }
+  drawWheel(canvas, WHEEL, end);
   text.textContent = WHEEL_TEXT[WHEEL[slot]];
   sound('power');
   pop(canvas, 1.1);
@@ -343,7 +411,7 @@ function draw(state, ctx, fresh, name) {
   const [title, like] = $('banner').children;
   title.textContent = e.name;
   like.textContent = `come ${e.like}`;
-  $('banner').style.setProperty('--tint', e.color);
+  $('banner').style.setProperty('--f', frameImage(e.color));
   const color = v.mini?.color ?? v.piles[0].color;
   const plain = !COLOR_NAMES[color] || v.lit;
   $('stat-color').hidden = !!plain;
@@ -388,6 +456,7 @@ function draw(state, ctx, fresh, name) {
   drawBtn.hidden = !(v.canDraw || v.canPass || skipSecond);
   drawBtn.textContent = skipSecond ? 'Basta così' : v.canPass ? 'Passa' : v.mini ? 'Prendi il mucchio' : v.rules.launcher ? (v.pending ? `Premi ${v.pending} volte` : 'Premi il lanciacarte') : v.pending ? `Pesca ${v.pending}` : 'Pesca';
   $('call').hidden = !v.canCall;
+  showUse();
   const me = $('me');
   me.replaceChildren();
   if (v.players[v.seat]?.power !== undefined) {
@@ -397,7 +466,7 @@ function draw(state, ctx, fresh, name) {
   }
 
   // Dopo i pulsanti, che in orizzontale restringono lo spazio per la mano.
-  drawHand(v, ctx, fresh);
+  drawHand(v, fresh);
 
   ask(v, ctx, name);
   if (!mine) {
@@ -472,8 +541,8 @@ function drawOpponents({ room, game: v }, name, ctx) {
       const k = Math.min(g.count, 12);
       for (let i = 0; i < k; i++) {
         const c = el('i');
-        c.style.backgroundImage = g.backs ? cardEl(g.backs[i]).style.backgroundImage : backImage();
-        c.style.transform = `translateX(${(i - (k - 1) / 2) * 6}px) rotate(${(i - (k - 1) / 2) * 5}deg)`;
+        c.style.backgroundImage = miniImage(g.backs?.[i]);
+        c.style.transform = `translate(calc(${(i - (k - 1) / 2) * 3} * var(--p)), calc(${Math.round(Math.abs(i - (k - 1) / 2) / 2.5)} * var(--p)))`;
         fan.append(c);
       }
       const label = el('span', 'name');
@@ -504,7 +573,9 @@ function drawOpponents({ room, game: v }, name, ctx) {
 
 // ---------- Mano ----------
 
-function makeSlot(c, ctx) {
+const usable = (b) => (handPick ? handPick.has(b.card.id) : b.card.ok);
+
+function makeSlot(c) {
   const b = el('button', 'slot');
   b.type = 'button';
   b.dataset.id = c.id;
@@ -513,34 +584,132 @@ function makeSlot(c, ctx) {
   sway.append(cardEl(c));
   b.append(sway);
   b.card = c;
-  attachTip(b, () => ({ title: cardName(b.card), text: explain(b.card, shown?.rules) }));
-  b.addEventListener('click', () => {
-    if (handPick) return handPick.has(b.card.id) ? ctx.answer(b.card.id) : shake(b, 4);
-    ctx.playCard(b.card);
+  draggable(b, { tap, start: lift, move: aim, drop });
+  b.addEventListener('pointerenter', (ev) => {
+    if (ev.pointerType !== 'mouse' || dragging()) return;
+    sound('hover');
+    if (selected === null) tipOn(b);
   });
-  b.addEventListener('pointermove', (ev) => {
-    if (ev.pointerType !== 'mouse') return;
-    const r = b.getBoundingClientRect();
-    b.style.setProperty('--ty', `${((ev.clientX - r.x) / r.width - 0.5) * 26}deg`);
-    b.style.setProperty('--tx', `${(0.5 - (ev.clientY - r.y) / r.height) * 20}deg`);
-  });
-  b.addEventListener('pointerenter', (ev) => ev.pointerType === 'mouse' && sound('hover'));
+  b.addEventListener('pointerleave', () => selected !== b.card.id && hideTip(b));
   return b;
 }
 
-function drawHand(v, ctx, fresh) {
+const slotOf = (id) => $('hand').querySelector(`[data-id="${id}"]`);
+const tipOn = (b) => showTip(b, { title: cardName(b.card), text: explain(b.card, shown?.rules) });
+
+export function select(id) {
+  if (selected !== null) slotOf(selected)?.classList.remove('selected');
+  hideTip();
+  selected = id;
+  const b = id !== null && slotOf(id);
+  if (b) {
+    b.classList.add('selected');
+    tipOn(b);
+  }
+  showUse();
+}
+
+function showUse() {
+  const b = selected !== null && slotOf(selected);
+  $('use').hidden = !b || !usable(b);
+  $('use').textContent = handPick ? 'Scegli' : 'Gioca';
+}
+
+// Un tocco alza la carta e la spiega, il secondo la gioca.
+function tap(b) {
+  if (selected !== b.card.id) {
+    sound('click');
+    return select(b.card.id);
+  }
+  if (usable(b)) use(b);
+  else select(null);
+}
+export const useSelected = () => selected !== null && use(slotOf(selected));
+
+async function use(b, pile) {
+  select(null);
+  const sent = handPick ? (api.answer(b.card.id), true) : await api.playCard(b.card, pile);
+  if (!sent) letGo(b);
+  // Se la mossa viene rifiutata la carta torna comunque in mano.
+  else setTimeout(() => b.isConnected && !queue.length && !running && letGo(b), 1500);
+}
+
+function letGo(b) {
+  b.classList.remove('held');
+  b.push = undefined;
+  fitHand();
+}
+export const letGoAll = () => $('hand').querySelectorAll('.held').forEach((b) => b !== dragging() && letGo(b));
+
+const pilesNow = () => (shown?.mini ? [$('mini')] : [...$('piles').children]);
+
+function lift(b) {
+  select(null);
+  document.body.classList.add('dragging');
+  sound('draw');
+  if (usable(b)) pilesNow().forEach((p) => p.classList.add('drop'));
+}
+
+function aim(b, x, y) {
+  const over = targetOf(pilesNow(), { x, y });
+  pilesNow().forEach((p, i) => p.classList.toggle('over', i === over));
+}
+
+function drop(b, d) {
+  document.body.classList.remove('dragging');
+  pilesNow().forEach((p) => p.classList.remove('drop', 'over'));
+  if (!b.isConnected) return; // scartata nel frattempo da un'altra carta
+  const at = d.cancelled ? -1 : targetOf(pilesNow(), d);
+  if (at < 0) {
+    reorder(b, d);
+    return letGo(b);
+  }
+  if (!usable(b)) {
+    sound('dud');
+    popup('Non si può!', rectOf(b), RED);
+    return letGo(b);
+  }
+  // Resta dove è stata lasciata finché la mossa non è confermata, poi parte con lo slancio.
+  b.push = { vx: d.vx * 1000, vy: d.vy * 1000 };
+  use(b, shown.lit ? at : undefined);
+}
+
+// Posata sulla mano: cambia l'ordine delle carte.
+function reorder(b, { x, y }) {
+  const hand = rectOf($('hand'));
+  if (y < hand.top - 30) return;
+  const rest = sorted().filter((s) => s !== b);
+  const spot = rest.findIndex((s) => center(rectOf(s))[0] > x && rectOf(s).bottom > y);
+  rest.splice(spot < 0 ? rest.length : spot, 0, b);
+  order = rest.map((s) => s.card.id);
+  manual = true;
+}
+
+const natural = (a, b) => COLOR_ORDER.indexOf(a.color) - COLOR_ORDER.indexOf(b.color) || a.value.localeCompare(b.value);
+// Le carte nella posizione scelta; quelle nuove entrano accanto alle loro simili.
+function sorted() {
+  const slots = [...$('hand').children];
+  if (!manual) order = [];
+  const known = order.map((id) => slots.find((s) => s.card.id === id)).filter(Boolean);
+  for (const s of slots.filter((x) => !known.includes(x)).sort((a, b) => natural(a.card, b.card))) {
+    const spot = known.findIndex((k) => natural(k.card, s.card) > 0);
+    known.splice(spot < 0 ? known.length : spot, 0, s);
+  }
+  order = known.map((s) => s.card.id);
+  return known;
+}
+
+function drawHand(v, fresh) {
   const hand = $('hand');
   const q = v.ask?.waiting.includes(v.seat) ? v.ask : null;
   handPick = q?.kind === 'card' ? new Set(v.hand.map((c) => c.id)) : q?.kind === 'second' ? new Set(v.hand.filter((c) => c.color === q.color).map((c) => c.id)) : null;
   const active = !!handPick || (v.turn === v.seat && !v.winners && !v.ask);
   const old = shown?.side === v.side ? new Map([...hand.children].map((b) => [Number(b.dataset.id), b])) : new Map();
-  const sorted = [...v.hand].sort((a, b) => COLOR_ORDER.indexOf(a.color) - COLOR_ORDER.indexOf(b.color) || a.value.localeCompare(b.value));
   const added = [];
-  const nodes = sorted.map((c) => {
+  const nodes = v.hand.map((c) => {
     let b = old.get(c.id);
-    if (!b) added.push((b = makeSlot(c, ctx)));
+    if (!b) added.push((b = makeSlot(c)));
     b.card = c;
-    b.style.visibility = '';
     const ok = handPick ? handPick.has(c.id) : c.ok;
     b.classList.toggle('ok', ok);
     b.classList.toggle('no', active && !ok);
@@ -548,9 +717,11 @@ function drawHand(v, ctx, fresh) {
     b.setAttribute('aria-disabled', !ok);
     return b;
   });
-  // Tocca il DOM solo se serve, per non perdere un tocco in corso.
-  const same = nodes.length === hand.children.length && nodes.every((b, i) => b === hand.children[i]);
-  if (!same) hand.replaceChildren(...nodes);
+  // Non si spostano i nodi già presenti: interromperebbe un trascinamento in corso.
+  for (const b of [...hand.children]) if (!nodes.includes(b)) b.remove();
+  hand.append(...added);
+  if (selected !== null && !slotOf(selected)) select(null);
+  showUse();
   fitHand();
   if (shown?.side !== v.side && !fresh) return;
   const from = enterFrom ?? rectOf($('deck'));
@@ -567,7 +738,7 @@ function drawHand(v, ctx, fresh) {
 
 // Ventaglio: le carte si sovrappongono quanto basta; se sono troppe vanno su più file.
 export function fitHand() {
-  const slots = [...$('hand').children];
+  const slots = sorted();
   if (!slots.length) return;
   const w = slots[0].offsetWidth, h = slots[0].offsetHeight;
   const width = $('hand').clientWidth;
@@ -578,6 +749,8 @@ export function fitHand() {
   const lift = h * 0.42;
   $('hand').style.height = `${h + 26 + (rows - 1) * lift}px`;
   slots.forEach((b, i) => {
+    b.style.zIndex = i;
+    if (b.classList.contains('held')) return; // la sta tenendo il giocatore
     const row = Math.floor(i / size);
     const n = Math.min(size, slots.length - row * size);
     const k = i - row * size;
@@ -628,8 +801,8 @@ async function ask(v, ctx, name) {
   } else {
     const dare = (DARES[v.rules.dares] ?? DARES.family).list[q.dare];
     value = await choose(q.type === 'dare'
-      ? { title: 'Obbligo o pesca?', text: dare, cancel: false, options: [{ label: 'Accetto!', value: true, face: 'var(--red)' }, { label: 'Pesco 2', value: false, face: 'var(--blue)' }] }
-      : { title: `${name(q.victim)} ce l'ha fatta?`, text: dare, cancel: false, options: [{ label: 'Superata', value: true, face: '#2c7d52' }, { label: 'Fallita', value: false, face: 'var(--red)' }] });
+      ? { title: 'Obbligo o pesca?', text: dare, cancel: false, options: [{ label: 'Accetto!', value: true, face: '#cf3b37' }, { label: 'Pesco 2', value: false, face: '#1f72c4' }] }
+      : { title: `${name(q.victim)} ce l'ha fatta?`, text: dare, cancel: false, options: [{ label: 'Superata', value: true, face: '#2c7d52' }, { label: 'Fallita', value: false, face: '#cf3b37' }] });
   }
   if (value !== null) ctx.answer(value);
 }

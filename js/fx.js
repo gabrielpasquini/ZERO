@@ -26,11 +26,13 @@ void main() {
     p += 0.6 * sin(p.yx * 1.6 + vec2(0.23, -0.19) * time + k * 1.4);
     p *= 1.05;
   }
-  float v = 0.5 + 0.5 * sin(p.x + p.y);
+  // Pochi toni netti, come vernice in pixel.
+  float v = floor((0.5 + 0.5 * sin(p.x + p.y)) * 5.0) / 4.0;
   float w = 0.5 + 0.5 * cos(p.x * 0.7 - p.y * 1.3);
-  vec3 col = mix(a, b, smoothstep(0.3, 0.6, v));
-  col = mix(col, c, smoothstep(0.74, 0.86, w) * 0.75);
-  gl_FragColor = vec4(col * (1.0 - 0.28 * r), 1.0);
+  vec3 col = mix(a, b, clamp(v, 0.0, 1.0));
+  if (w > 0.8) col = mix(col, c, 0.7);
+  col *= 1.0 - 0.09 * floor(r * 4.0) * 0.8;
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -76,7 +78,7 @@ export function startBackground(canvas) {
     // Bastano 25 immagini al secondo, e nessuna se la pagina è nascosta.
     if (document.hidden || now - last < 40) return;
     last = now;
-    const w = Math.ceil(innerWidth / 4), h = Math.ceil(innerHeight / 4);
+    const w = Math.ceil(innerWidth / 5), h = Math.ceil(innerHeight / 5);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;

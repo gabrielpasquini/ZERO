@@ -46,4 +46,4 @@ Alcune reti Wi-Fi per ospiti (scuole, hotel) impediscono ai dispositivi di veder
 - `js/editions.js` mazzi e testi delle versioni, `js/engine.js` regole, `js/room.js` arbitro e computer, `js/net.js` WebRTC.
 - `js/ui.js` stanza e finestre, `js/table.js` tavolo e animazioni, `js/sprites.js` carte, `js/fx.js` sfondo ed effetti, `js/sound.js` suoni e musica.
 
-Librerie incluse: PeerJS (MIT), qrcode-generator (MIT). Caratteri: Press Start 2P e Pixelify Sans (OFL).
+Librerie incluse: PeerJS (MIT), qrcode-generator (MIT). Carattere: Jersey 10 (OFL).

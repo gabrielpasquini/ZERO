@@ -1,7 +1,7 @@
 // Schermate fuori dalla partita, finestre e pezzi comuni dell'interfaccia.
 import { CARD_NAMES, CARD_TEXT, DARES, EDITIONS, OPTIONS } from './editions.js';
 import { mood, startBackground, startParticles } from './fx.js';
-import { cardImage, COLOR_NAMES, drawLogo, drawQr } from './sprites.js';
+import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage } from './sprites.js';
 import { MAX_PLAYERS } from './engine.js';
 import qrcode from '../vendor/qrcode.mjs';
 
@@ -38,14 +38,37 @@ export function explain(card, rules = {}) {
   return lines.join(' ');
 }
 
+// Misure dei pixel disegnati, arrotondate ai pixel veri dello schermo: così i bordi restano netti.
+export function fitPixels() {
+  const dpr = devicePixelRatio || 1;
+  const snap = (v) => Math.max(1, Math.round(v * dpr)) / dpr;
+  const large = innerWidth >= 900 && innerHeight >= 700;
+  const root = document.documentElement.style;
+  root.setProperty('--u', `${snap(1.5)}px`);
+  root.setProperty('--t', `${snap(large ? 3 : 2)}px`);
+  root.setProperty('--p', `${snap(large ? 3 : 2)}px`);
+}
+
+// Punti in cui i nomi lunghi possono andare a capo.
+const hyphen = (name) => name.replace(/^(Lancia|Acquaz)(?=\w)/, '$1\u00ad');
+
+const PANEL = '#2c3d43', WELL = '#1b282d', EDGE = '#8fa3a6';
+const FRAMES = {
+  panel: [PANEL, { edge: EDGE }], well: [WELL], chosen: ['#3a4d2f', { edge: '#fccb52' }], mate: [WELL, { edge: '#6bb8ff' }], turn: ['#b9560f'],
+  gold: ['#fccb52', { raised: true }], blue: ['#1f72c4', { raised: true }], red: ['#cf3b37', { raised: true }],
+  orange: ['#b9560f', { raised: true }], dark: ['#47595f', { raised: true }], off: ['#3b4a50', { raised: true }],
+};
+
 export function initUi() {
+  fitPixels();
+  for (const [name, args] of Object.entries(FRAMES)) document.documentElement.style.setProperty(`--f-${name}`, frameImage(...args));
   startBackground($('bg'));
   startParticles($('fx'));
   document.querySelectorAll('.logo').forEach(drawLogo);
   const fan = Object.values(EDITIONS).map((e) => e.cover).filter((_, i) => i % 2 === 0).slice(0, 5);
   $('fan').append(...fan.map((c, i) => {
     const e = cardEl(c);
-    e.style.transform = `translate(${(i - 2) * 48}px, ${Math.abs(i - 2) ** 2 * 5}px) rotate(${(i - 2) * 9}deg)`;
+    e.style.transform = `translate(${(i - 2) * 42}%, ${Math.abs(i - 2) ** 2 * 5}px) rotate(${(i - 2) * 9}deg)`;
     e.style.animationDelay = `${-i * 0.7}s`;
     return e;
   }));
@@ -166,7 +189,7 @@ function renderEditions(opts, ctx) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', id === opts.edition);
       b.disabled = !ctx.isHost && id !== opts.edition;
-      b.append(cardEl(e.cover), el('span', '', e.name));
+      b.append(cardEl(e.cover), el('span', '', hyphen(e.name)));
       b.addEventListener('click', () => ctx.setOptions({ edition: id }));
       return b;
     }),
@@ -180,7 +203,7 @@ function renderEditions(opts, ctx) {
     const b = cardEl(c, 'button');
     b.type = 'button';
     b.setAttribute('aria-label', `${c.label}: ${c.text}`);
-    attachTip(b, () => ({ title: c.label, text: c.text }), true);
+    attachTip(b, () => ({ title: c.label, text: c.text }));
     return b;
   }));
   const box = $('edition-options');
@@ -232,22 +255,13 @@ export function hideTip(target) {
   tipFor = null;
 }
 
-// Mouse: al passaggio. Dito: tenendo premuto (o subito, con `tap`).
-export function attachTip(e, content, tap = false) {
-  let timer, held = false;
+// Mouse: al passaggio. Dito: al tocco.
+export function attachTip(e, content) {
   e.addEventListener('pointerenter', (ev) => ev.pointerType === 'mouse' && showTip(e, content()));
-  e.addEventListener('pointerleave', () => { clearTimeout(timer); hideTip(e); });
+  e.addEventListener('pointerleave', (ev) => ev.pointerType === 'mouse' && hideTip(e));
+  e.addEventListener('click', () => showTip(e, content()));
   e.addEventListener('focus', () => e.matches(':focus-visible') && showTip(e, content()));
   e.addEventListener('blur', () => hideTip(e));
-  e.addEventListener('pointerdown', (ev) => {
-    held = false;
-    if (ev.pointerType === 'mouse') return;
-    timer = setTimeout(() => { held = true; showTip(e, content()); }, tap ? 0 : 400);
-  });
-  for (const type of ['pointerup', 'pointercancel']) e.addEventListener(type, () => { clearTimeout(timer); if (held && !tap) setTimeout(() => hideTip(e), 900); });
-  // Dopo una pressione lunga il tocco non deve giocare la carta.
-  e.addEventListener('click', (ev) => { if (held && !tap) { ev.stopImmediatePropagation(); held = false; } });
-  e.addEventListener('contextmenu', (ev) => ev.preventDefault());
 }
 
 // ---------- Scelte ----------
@@ -270,7 +284,7 @@ export function choose({ title, text = '', options, count = 1, cancel = true }) 
     $('chooser-options').replaceChildren(...options.map((o) => {
       const b = el('button', 'btn dark');
       b.type = 'button';
-      if (o.face) b.style.background = o.face;
+      if (o.face) b.style.setProperty('--f', o.face.startsWith('#') ? frameImage(o.face, { raised: true }) : o.face);
       if (o.card) b.append(cardEl(o.card));
       if (o.icon) {
         const i = el('i', 'suit');

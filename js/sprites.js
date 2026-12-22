@@ -331,6 +331,54 @@ const cardKey = (c) => [c.color, c.value, c.mark, c.alt?.color, c.alt?.value, c.
 export const cardImage = (card) => cached(cardKey(card), () => enlarge(drawCard(card)));
 export const backImage = () => cached('back', () => enlarge(drawBack()));
 
+// Carta in miniatura, per le mani degli altri: dorso o faccia.
+export const miniImage = (card) =>
+  cached('mini' + (card ? card.color : ''), () => {
+    const [c, ctx] = canvas(11, 16);
+    const { base, light } = PALETTE[card?.color ?? 'w'];
+    ctx.fillStyle = INK;
+    ctx.fillRect(1, 0, 9, 16);
+    ctx.fillRect(0, 1, 11, 14);
+    ctx.fillStyle = CREAM;
+    ctx.fillRect(1, 1, 9, 14);
+    ctx.fillStyle = base;
+    ctx.fillRect(2, 2, 7, 12);
+    ctx.fillStyle = card ? light : PALETTE.o.base;
+    ctx.fillRect(4, 4, 3, 8);
+    ctx.fillRect(3, 5, 5, 6);
+    if (!card) {
+      ctx.fillStyle = PALETTE.r.base;
+      ctx.fillRect(4, 6, 3, 4);
+    }
+    return enlarge(c);
+  });
+
+const tone = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(Math.min(255, parseInt(hex.slice(i, i + 2), 16) * k))).join()})`;
+
+// Riquadro a pixel con angoli a gradini, usato come border-image a 9 parti (fette da 5 pixel).
+// raised: pulsante con spessore; pressed: lo stesso, schiacciato; altrimenti pannello piatto.
+export const frameImage = (fill, { edge, raised = false, pressed = false } = {}) =>
+  cached(['frame', fill, edge, raised, pressed].join(), () => {
+    const [c, ctx] = canvas(15, 15);
+    const box = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 2, y, w - 4, h);
+      ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+      ctx.fillRect(x, y + 2, w, h - 4);
+    };
+    const top = pressed ? 2 : 0;
+    if (raised) box(0, 2, 15, 13, tone(fill, 0.5));
+    else if (edge) box(0, 1, 15, 14, 'rgba(8,10,16,.5)');
+    const h = raised ? 13 : edge ? 14 : 15;
+    box(0, top, 15, h, edge ?? fill);
+    if (edge) box(1, top + 1, 13, h - 2, fill);
+    if (raised) {
+      ctx.fillStyle = tone(fill, 1.25);
+      ctx.fillRect(2, top, 11, 1);
+    }
+    return enlarge(c, 8);
+  });
+
 export const suitImage = (color) =>
   cached('suit' + color, () => {
     const [c, ctx] = canvas(11, 11);
@@ -381,8 +429,8 @@ export function drawQr(c, qr) {
 }
 
 const WHEEL_LABELS = { swap: 'swap', discard: 'all', double: 'two', choose: 'until' };
-export function drawWheel(c, slots) {
-  const ctx = c.getContext('2d');
+function wheelBase(slots) {
+  const [c, ctx] = canvas(60, 60);
   const R = 29, n = slots.length, colors = { swap: 'v', discard: 't', double: 'o', choose: 'p' };
   ctx.clearRect(0, 0, 60, 60);
   for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {
@@ -399,6 +447,23 @@ export function drawWheel(c, slots) {
     const g = SUITS[s] ? parse(SUITS[s]) : shrink(shape(ICONS[WHEEL_LABELS[s]]));
     stamp(ctx, g, Math.round(29.5 + Math.sin(a) * 19 - g[0].length / 2), Math.round(29.5 - Math.cos(a) * 19 - g.length / 2), CREAM);
   });
+  return c;
+}
+let wheel;
+// Ruotata pixel per pixel, senza sfumature. angle in gradi.
+export function drawWheel(c, slots, angle) {
+  wheel ??= wheelBase(slots);
+  const ctx = c.getContext('2d');
+  const from = wheel.getContext('2d').getImageData(0, 0, 60, 60).data;
+  const to = ctx.createImageData(60, 60);
+  const a = (-angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {
+    const dx = x - 29.5, dy = y - 29.5;
+    const sx = Math.round(29.5 + dx * cos - dy * sin), sy = Math.round(29.5 + dx * sin + dy * cos);
+    if (sx < 0 || sy < 0 || sx > 59 || sy > 59) continue;
+    for (let k = 0; k < 4; k++) to.data[(y * 60 + x) * 4 + k] = from[(sy * 60 + sx) * 4 + k];
+  }
+  ctx.putImageData(to, 0, 0);
 }
 // Riduce a metà un simbolo grande.
 const shrink = (g) => Array.from({ length: 10 }, (_, y) => Array.from({ length: 10 }, (_, x) => g[y * 2][x * 2] || g[y * 2 + 1][x * 2 + 1]));

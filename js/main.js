@@ -1,8 +1,8 @@
 import { cleanCode, CODE_LENGTH, joinRoom, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
 import { isOn, sound, toggle } from './sound.js';
-import { colorOptions, fitHand, pickPile, playerOptions, renderGame, resetGame } from './table.js';
-import { $, busy, cancelChoice, choose, closeDialogs, explain, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
+import { colorOptions, fitHand, letGoAll, pickPile, playerOptions, renderGame, resetGame, select, useSelected } from './table.js';
+import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
 
 const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
 const TOKEN_KEY = 'zero-posto-'; // posto occupato in una stanza altrui
@@ -27,11 +27,12 @@ const ctx = {
   kick: (id) => session?.room?.kick(id),
   setOptions: (o) => session?.room?.setOptions(o),
   answer: (value) => ctx.act({ type: 'answer', value }),
-  async playCard(card) {
+  // Ritorna true se la mossa è partita. pile: dove è stata trascinata la carta.
+  async playCard(card, pile) {
     // Conta lo stato attuale, non quello di quando la carta è stata disegnata.
     const v = state?.game;
     const now = v?.hand.find((c) => c.id === card.id);
-    if (!now?.ok) return;
+    if (!now?.ok) return false;
     const names = new Map(state.room.players.map((p) => [p.id, p.name]));
     const name = (seat) => (seat === v.seat ? 'Tu' : names.get(v.players[seat].id));
     const a = { type: 'play', id: card.id };
@@ -40,20 +41,22 @@ const ctx = {
     if (now.plain && now.flex) {
       a.flex = await choose({
         title: 'Come la giochi?', text: explain(now),
-        options: [{ label: 'Normale', value: false, face: 'var(--blue)' }, { label: 'Con energia', value: true, face: 'var(--orange)' }],
+        options: [{ label: 'Normale', value: false, face: '#1f72c4' }, { label: 'Con energia', value: true, face: '#b9560f' }],
       });
-      if (a.flex === null) return;
+      if (a.flex === null) return false;
     }
-    if (now.piles && (a.pile = await pickPile(now.piles)) === null) return;
+    if (now.piles?.includes(pile)) a.pile = pile;
+    else if (now.piles && (a.pile = await pickPile(now.piles)) === null) return false;
     for (const need of a.flex ? now.flexNeeds : now.needs) {
       a[need] = await choose(
         need === 'color' ? { title: 'Scegli il colore', options: colorOptions(v.side) }
         : need === 'target' ? { title: 'Su chi?', options: playerOptions(v, name) }
         : { title: 'Chi incateni?', text: 'Scegli due giocatori.', count: 2, options: playerOptions(v, name, true) },
       );
-      if (a[need] === null) return;
+      if (a[need] === null) return false;
     }
     ctx.act(a);
+    return true;
   },
 };
 
@@ -183,6 +186,7 @@ function join(code) {
 function onNotice(msg) {
   if (msg.t !== 'error') return;
   sentAt = -1;
+  letGoAll();
   toast(msg.text);
 }
 
@@ -262,6 +266,9 @@ on('draw', () => {
   if (v.ask?.kind === 'second' && v.ask.waiting.includes(v.seat)) ctx.answer(null); // rinuncia alla seconda carta
   else if (v.canPass || v.canDraw) ctx.act({ type: v.canPass ? 'pass' : 'draw' });
 });
+on('use', useSelected);
+// Un tocco fuori dalle carte abbassa quella scelta.
+$('game').addEventListener('click', (e) => !e.target.closest('.slot, .btn, #chooser') && select(null));
 on('call', () => state.game.canCall && ctx.act({ type: 'call' }));
 on('chooser-cancel', cancelChoice);
 
@@ -294,7 +301,10 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', leave));
 // La classifica finale resta aperta finché non si decide cosa fare.
 $('end').addEventListener('cancel', (e) => e.preventDefault());
-addEventListener('resize', fitHand);
+addEventListener('resize', () => {
+  fitPixels();
+  fitHand();
+});
 
 document.body.classList.toggle('crt', localStorage.getItem('zero-crt') !== '0');
 initUi();
