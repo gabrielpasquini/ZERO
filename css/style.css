@@ -86,9 +86,15 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .edition:disabled { cursor: default; }
 #edition-info > * + * { margin-top: calc(5 * var(--u)); }
 #edition-info h3 small { font-size: inherit; color: var(--dim); }
+.how { list-style: none; padding: 0; line-height: .95; }
+.how li + li { margin-top: calc(6 * var(--u)); }
+.how b { display: block; }
+.check small { display: block; font-size: inherit; line-height: .9; color: var(--dim); }
+#edition-options > * + * { margin-top: calc(5 * var(--u)); }
+#rules-extra > * + * { margin-top: calc(4 * var(--u)); }
 #edition-cards { display: flex; flex-wrap: wrap; gap: 6px; }
 #edition-cards .card { --card-w: 38px; --card-h: 56px; cursor: help; }
-.check { display: flex; align-items: center; gap: calc(5 * var(--u)); min-height: 42px; cursor: pointer; }
+.check { display: flex; align-items: flex-start; gap: calc(5 * var(--u)); min-height: 42px; cursor: pointer; }
 .segments { display: grid; gap: calc(3 * var(--u)); }
 .segments .btn[aria-pressed=true] { --f: var(--f-red); }
 .players { list-style: none; padding: 0; }
@@ -101,11 +107,12 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .tag.b { --f: var(--f-blue); }
 #host-tools > * + * { margin-top: calc(6 * var(--u)); }
 @media (min-width: 1100px) {
+  .invite, .people { position: sticky; top: 16px; } #to-edition { display: none; }
   #room { grid-template-columns: 270px minmax(0, 580px) 350px; align-items: start; }
   #editions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .edition { flex-direction: column; text-align: center; }
 }
-@media (max-width: 1099px) { .choose { order: -1; } .people { order: -1; } }
+@media (max-width: 1099px) { .choose { order: 1; } }
 
 /* ---------- Carte ---------- */
 .card { display: block; width: var(--card-w); height: var(--card-h); flex: none; padding: 0; border: 0; background: 0 0 / 100% 100% no-repeat; }
@@ -255,7 +262,7 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 }
 
 /* ---------- Finestre ---------- */
-dialog.panel { margin: auto; background: none; color: var(--text); width: min(calc(100% - 16px), 460px); max-height: calc(100dvh - 16px); overflow: auto; }
+dialog.panel { margin: auto; background: none; color: var(--text); width: min(calc(100% - 16px), 460px); max-width: none; max-height: calc(100dvh - 16px); overflow: auto; }
 dialog[open] { animation: drop .25s steps(6); }
 @keyframes drop { from { translate: 0 -80px; opacity: 0; } }
 dialog::backdrop { background: rgb(10 12 20 / .6); }

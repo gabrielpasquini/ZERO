@@ -1,5 +1,6 @@
 import { cleanCode, CODE_LENGTH, joinRoom, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
+import { calm } from './fx.js';
 import { isOn, sound, toggle } from './sound.js';
 import { colorOptions, fitHand, letGoAll, pickPile, playerOptions, renderGame, resetGame } from './table.js';
 import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
@@ -40,7 +41,7 @@ const ctx = {
     a.flex = !now.plain;
     if (now.plain && now.flex) {
       a.flex = await choose({
-        title: 'Come la giochi?', text: explain(now),
+        title: 'Come la giochi?', text: explain(now, state.game.rules, state.game.edition),
         options: [{ label: 'Normale', value: false, face: '#1f72c4' }, { label: 'Con energia', value: true, face: '#b9560f' }],
       });
       if (a.flex === null) return false;
@@ -289,6 +290,8 @@ on('open-menu', () => {
   playerList($('menu-players'), state, ctx);
   openDialog('menu');
 });
+on('to-edition', () => document.querySelector('.choose').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }));
+on('edition-rules', () => showRules(state.room.opts.edition, state.room.opts, true));
 on('open-rules', () => {
   $('menu').close();
   showRules(state.room.opts.edition, state.room.opts);

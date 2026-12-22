@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, botMove, buildDeck, canPlay, newGame, options, viewFor } from '../js/engine.js';
-import { CARD_NAMES, CARD_TEXT, EDITIONS } from '../js/editions.js';
+import { CARD_NAMES, CARD_TEXT, cardText, EDITIONS } from '../js/editions.js';
 
 function rng(seed) {
   return () => {
@@ -248,3 +248,13 @@ for (const edition of Object.keys(EDITIONS)) {
     }
   });
 }
+
+test('ogni versione spiega le sue regole e tutte le sue carte', () => {
+  for (const [id, e] of Object.entries(EDITIONS)) {
+    assert.ok(e.text && e.how.length >= 3, id);
+    for (const [title, text] of e.how) assert.ok(title && text, id);
+    const values = [...e.deck(), ...(e.dark?.() ?? [])].flatMap((c) => [c.value, c.alt?.value]).filter((v) => v && !/^\d$/.test(v));
+    for (const v of [...e.rules, ...values]) assert.ok(cardText(id, v), `${id}: ${v}`);
+    for (const v of Object.keys(e.cards ?? {})) assert.ok(e.rules.includes(v), `${id}: ${v} non compare tra le carte speciali`);
+  }
+});

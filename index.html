@@ -8,8 +8,8 @@
   <title>ZERO, il gioco di carte</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=56452f3e">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=56452f3e","./js/drag.js":"./js/drag.js?v=56452f3e","./js/editions.js":"./js/editions.js?v=56452f3e","./js/engine.js":"./js/engine.js?v=56452f3e","./js/fx.js":"./js/fx.js?v=56452f3e","./js/main.js":"./js/main.js?v=56452f3e","./js/net.js":"./js/net.js?v=56452f3e","./js/room.js":"./js/room.js?v=56452f3e","./js/sound.js":"./js/sound.js?v=56452f3e","./js/sprites.js":"./js/sprites.js?v=56452f3e","./js/table.js":"./js/table.js?v=56452f3e","./js/ui.js":"./js/ui.js?v=56452f3e","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=56452f3e"}}</script>
+  <link rel="stylesheet" href="css/style.css?v=2c0a3db6">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=2c0a3db6","./js/drag.js":"./js/drag.js?v=2c0a3db6","./js/editions.js":"./js/editions.js?v=2c0a3db6","./js/engine.js":"./js/engine.js?v=2c0a3db6","./js/fx.js":"./js/fx.js?v=2c0a3db6","./js/main.js":"./js/main.js?v=2c0a3db6","./js/net.js":"./js/net.js?v=2c0a3db6","./js/room.js":"./js/room.js?v=2c0a3db6","./js/sound.js":"./js/sound.js?v=2c0a3db6","./js/sprites.js":"./js/sprites.js?v=2c0a3db6","./js/table.js":"./js/table.js?v=2c0a3db6","./js/ui.js":"./js/ui.js?v=2c0a3db6","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=2c0a3db6"}}</script>
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -55,13 +55,16 @@
       <div id="edition-info" class="well">
         <h3 id="edition-name"></h3>
         <p id="edition-text"></p>
+        <ul id="edition-how" class="how"></ul>
         <div id="edition-cards"></div>
+        <button type="button" id="edition-rules" class="btn dark">Spiega le carte</button>
         <div id="edition-options"></div>
       </div>
     </section>
     <section class="panel people">
       <h2>Giocatori <span id="room-count"></span></h2>
       <ul id="room-players" class="players"></ul>
+      <button type="button" id="to-edition" class="btn dark"></button>
       <div id="host-tools">
         <div class="pair">
           <button type="button" id="add-bot" class="btn dark">+ Computer</button>
@@ -139,7 +142,12 @@
   <dialog id="rules" class="panel">
     <h2 id="rules-title"></h2>
     <p id="rules-text"></p>
+    <ul id="rules-how" class="how"></ul>
+    <section id="rules-extra"><h3>Varianti attive</h3><ul class="how"></ul></section>
+    <h3>Carte speciali</h3>
     <dl id="rules-cards"></dl>
+    <h3>Come si gioca</h3>
+    <p id="rules-base">Al tuo turno gioca una carta con lo stesso colore, numero o simbolo di quella sul tavolo, altrimenti pesca. I jolly vanno su tutto. Vince chi resta senza carte.</p>
     <p><b>ULTIMA!</b> Quando resti con una carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e peschi 2 carte.</p>
     <p><b>Per giocare una carta</b> trascinala o lanciala sul mazzo di scarto. Oppure toccala: parte subito.</p>
     <p><b>Per sapere cosa fa</b> passaci sopra con il mouse. Sul telefono tienila premuta senza muoverla.</p>
@@ -152,7 +160,7 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script src="vendor/peerjs.min.js?v=56452f3e"></script>
-  <script type="module" src="js/main.js?v=56452f3e"></script>
+  <script src="vendor/peerjs.min.js?v=2c0a3db6"></script>
+  <script type="module" src="js/main.js?v=2c0a3db6"></script>
 </body>
 </html>

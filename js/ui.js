@@ -1,5 +1,5 @@
 // Schermate fuori dalla partita, finestre e pezzi comuni dell'interfaccia.
-import { CARD_NAMES, CARD_TEXT, DARES, EDITIONS, OPTIONS } from './editions.js';
+import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
 import { mood, startBackground, startParticles } from './fx.js';
 import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage } from './sprites.js';
 import { MAX_PLAYERS } from './engine.js';
@@ -23,17 +23,18 @@ export function cardEl(card, tag = 'span') {
 export const cardName = (c) => `${CARD_NAMES[c.value] ?? c.value}${c.color === 'w' ? '' : ' ' + COLOR_NAMES[c.color].toLowerCase()}`;
 
 // Spiegazione completa di una carta: nome, effetto, segni particolari.
-export function explain(card, rules = {}) {
+export function explain(card, rules = {}, edition) {
+  const says = (value) => cardText(edition, value);
   const lines = [];
   const active = !/^[07]$/.test(card.value) || rules.sevenZero;
-  if (CARD_TEXT[card.value] && active) lines.push(CARD_TEXT[card.value]);
+  if (says(card.value) && active) lines.push(says(card.value));
   if (card.mark === 'spin') lines.push('Fa girare la ruota.');
   if (card.mark === 'power') lines.push('Riaccende la tua energia.');
   if (card.mark === 'pass') lines.push('Tu e il compagno vi passate una carta.');
   if (card.alt) {
     lines.push(card.alt.color !== card.color
       ? `Con l'energia vale anche come ${COLOR_NAMES[card.alt.color].toLowerCase()}.`
-      : `Con l'energia: ${CARD_NAMES[card.alt.value]}. ${CARD_TEXT[card.alt.value]}`);
+      : `Con l'energia: ${CARD_NAMES[card.alt.value]}. ${says(card.alt.value)}`);
   }
   return lines.join(' ');
 }
@@ -93,18 +94,33 @@ export function toast(text) {
 }
 
 export const closeDialog = (id) => $(id).open && $(id).close();
-export const openDialog = (id) => $(id).open || $(id).showModal();
+export function openDialog(id) {
+  const d = $(id);
+  if (d.open) return;
+  d.showModal();
+  d.scrollTop = 0; // il primo pulsante prende il fuoco e farebbe scorrere in fondo
+}
 export function closeDialogs() {
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
 }
 
-export function showRules(edition, rules) {
+const howList = (points) => points.map(([title, text]) => {
+  const li = el('li');
+  li.append(el('b', '', title), text);
+  return li;
+});
+
+// onlyCards: nella stanza le particolarità della versione si leggono già nella pagina.
+export function showRules(edition, rules, onlyCards = false) {
   const e = EDITIONS[edition];
   $('rules-title').textContent = e.name;
-  $('rules-text').textContent = `${e.text} Al tuo turno gioca una carta con lo stesso colore o simbolo di quella sul tavolo, altrimenti pesca. Vince chi resta con zero carte.`;
-  if (edition === 'allwild') $('rules-text').textContent = `${e.text} Vince chi resta con zero carte.`;
-  const extra = Object.keys(OPTIONS).filter((o) => e.options.includes(o) && rules?.[o]).map((o) => OPTIONS[o]);
-  if (extra.length) $('rules-text').textContent += ` Varianti attive: ${extra.join('; ')}.`;
+  $('rules-text').textContent = e.text;
+  $('rules-text').hidden = $('rules-how').hidden = onlyCards;
+  $('rules-how').replaceChildren(...howList(e.how));
+  const extra = e.options.filter((o) => OPTIONS[o] && rules?.[o]).map((o) => [OPTIONS[o], OPTION_TEXT[o]]);
+  $('rules-extra').hidden = !extra.length;
+  $('rules-extra').lastElementChild.replaceChildren(...howList(extra));
+  $('rules-base').hidden = edition === 'classic' || edition === 'allwild';
   $('rules-cards').replaceChildren(...sampleCards(edition).flatMap((c) => {
     const dt = el('dt');
     dt.append(cardEl(c));
@@ -122,7 +138,7 @@ function sampleCards(edition) {
   return e.rules.map((v) => {
     const card = all.find((c) => c.value === v && !c.alt) ?? all.find((c) => c.alt?.value === v) ?? all.find((c) => c.mark === v) ?? all.find((c) => c.value === v);
     const label = v === 'pass' ? 'Passa una carta' : (CARD_NAMES[v] ?? v);
-    return { ...card, label, text: CARD_TEXT[v] };
+    return { ...card, label, text: cardText(edition, v) };
   });
 }
 
@@ -199,6 +215,8 @@ function renderEditions(opts, ctx) {
   const e = EDITIONS[opts.edition];
   $('edition-name').replaceChildren(e.name + ' ', el('small', '', `come ${e.like}`));
   $('edition-text').textContent = e.text;
+  $('to-edition').textContent = `Versione: ${e.name}`;
+  $('edition-how').replaceChildren(...howList(e.how));
   $('edition-cards').replaceChildren(...sampleCards(opts.edition).map((c) => {
     const b = cardEl(c, 'button');
     b.type = 'button';
@@ -228,7 +246,9 @@ function renderEditions(opts, ctx) {
     input.checked = !!opts[o];
     input.disabled = !ctx.isHost;
     input.addEventListener('change', () => ctx.setOptions({ [o]: input.checked }));
-    label.append(input, OPTIONS[o]);
+    const words = el('span', '', OPTIONS[o]);
+    words.append(el('small', '', OPTION_TEXT[o]));
+    label.append(input, words);
     box.append(label);
   }
 }

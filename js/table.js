@@ -592,7 +592,7 @@ function makeSlot(c) {
   return b;
 }
 
-const tipOn = (b) => showTip(b, { title: cardName(b.card), text: explain(b.card, shown?.rules) });
+const tipOn = (b) => showTip(b, { title: cardName(b.card), text: explain(b.card, shown?.rules, shown?.edition) });
 
 // Dito tenuto fermo: la carta si alza e si legge cosa fa, senza giocarla.
 function read(b) {
