@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15324a">
+  <meta name="description" content="ZERO: gioco di carte in pixel per 2-8 giocatori sulla stessa rete. Apri il sito, crea una stanza, gioca.">
+  <title>ZERO, il gioco di carte</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="fonts/pixelify-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="home" class="screen">
+    <canvas class="logo" role="img" aria-label="ZERO"></canvas>
+    <p class="lead">Vince chi resta con zero carte.</p>
+    <form id="home-form" class="panel" autocomplete="off">
+      <label for="name">Il tuo nome</label>
+      <input id="name" maxlength="12" required placeholder="Es. Lucia" autocapitalize="words" enterkeyhint="done">
+      <button type="button" id="create" class="btn main">Crea una stanza</button>
+      <div class="or">oppure</div>
+      <div class="join">
+        <input id="code" maxlength="4" placeholder="CODICE" aria-label="Codice della stanza" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <button type="submit" id="join" class="btn">Entra</button>
+      </div>
+    </form>
+    <button type="button" class="link" data-open="rules">Come si gioca</button>
+    <noscript>Per giocare serve JavaScript.</noscript>
+  </main>
+
+  <main id="room" class="screen" hidden>
+    <section class="panel invite">
+      <h1>Stanza</h1>
+      <p class="room-code" id="room-code"></p>
+      <canvas id="qr" role="img" aria-label="Codice QR per entrare nella stanza"></canvas>
+      <p>Inquadra il QR con un altro telefono, oppure apri il sito e scrivi il codice.</p>
+      <button type="button" id="share" class="btn small">Copia il link</button>
+    </section>
+    <section class="panel">
+      <h2>Giocatori <span id="room-count"></span></h2>
+      <ul id="room-players" class="players"></ul>
+      <div id="host-tools">
+        <button type="button" id="add-bot" class="btn small">Aggiungi un computer</button>
+        <label class="check"><input type="checkbox" id="stack"> <span>I +2 e i +4 si accumulano</span></label>
+        <button type="button" id="start" class="btn main">Inizia la partita</button>
+      </div>
+      <p id="room-wait"></p>
+      <button type="button" class="link" data-leave>Esci dalla stanza</button>
+    </section>
+  </main>
+
+  <main id="game" class="screen" hidden>
+    <button type="button" id="open-menu" class="btn small" aria-label="Menu">≡</button>
+    <ul id="opponents"></ul>
+    <section id="table">
+      <button type="button" id="deck" class="card" aria-label="Pesca una carta"></button>
+      <div id="discard"><div class="card under"></div><div class="card" id="top" role="img"></div></div>
+      <div id="color"><i class="suit"></i><span></span></div>
+    </section>
+    <section id="controls">
+      <p id="turn" role="status"></p>
+      <p id="event"></p>
+      <div class="actions">
+        <button type="button" id="draw" class="btn"></button>
+        <button type="button" id="call" class="btn main">ULTIMA!</button>
+      </div>
+    </section>
+    <div id="hand" role="group" aria-label="Le tue carte"></div>
+  </main>
+
+  <dialog id="picker" class="panel">
+    <h2>Scegli il colore</h2>
+    <div class="colors"></div>
+    <button type="button" class="link" data-close>Annulla</button>
+  </dialog>
+
+  <dialog id="end" class="panel">
+    <h2 id="end-title"></h2>
+    <ol id="end-players" class="players"></ol>
+    <div id="end-host">
+      <button type="button" id="again" class="btn main">Altra partita</button>
+      <button type="button" id="to-lobby" class="btn small">Torna alla stanza</button>
+    </div>
+    <p id="end-wait">Chi ha creato la stanza può iniziare un'altra partita.</p>
+    <button type="button" class="link" data-leave>Esci dalla stanza</button>
+  </dialog>
+
+  <dialog id="menu" class="panel">
+    <h2>Stanza <span id="menu-code"></span></h2>
+    <ul id="menu-players" class="players"></ul>
+    <button type="button" id="sound" class="btn small"></button>
+    <button type="button" class="btn small" data-open="rules">Come si gioca</button>
+    <button type="button" class="btn small" data-leave>Esci dalla stanza</button>
+    <button type="button" class="btn main" data-close>Torna al gioco</button>
+  </dialog>
+
+  <dialog id="rules" class="panel">
+    <h2>Come si gioca</h2>
+    <p>Ognuno parte con 7 carte. Al tuo turno gioca una carta dello stesso colore o con lo stesso simbolo di quella sul tavolo. Se non puoi, pesca: se la carta pescata va bene puoi giocarla subito.</p>
+    <dl id="rules-cards"></dl>
+    <p><b>ULTIMA!</b> Quando giochi la penultima carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e ne peschi 2.</p>
+    <p><b>Per collegarsi</b> tutti aprono questo sito, meglio se sulla stessa rete Wi-Fi. Chi crea la stanza deve tenere aperta la pagina fino alla fine.</p>
+    <button type="button" class="btn main" data-close>Ho capito</button>
+  </dialog>
+
+  <div id="busy" role="status" hidden><p></p><button type="button" id="busy-cancel" class="btn small">Annulla</button></div>
+  <div id="toast" role="alert"></div>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+// Collegamento WebRTC. Chi crea la stanza riceve le connessioni di tutti gli altri (stella).
+import { PEER_OPTIONS } from './config.js';
+
+const PREFIX = 'zero-carte-1-';
+const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // senza vocali: niente parole per caso
+export const CODE_LENGTH = 4;
+
+const PING_EVERY = 3000;
+const DEAD_AFTER = 12000;
+const CONNECT_TIMEOUT = 12000;
+const GIVE_UP_AFTER = 60000;
+
+export function randomId(n = 20) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join('');
+}
+
+function randomCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(CODE_LENGTH)), (b) => LETTERS[b % LETTERS.length]).join('');
+}
+
+export function cleanCode(text) {
+  return text.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
+}
+
+const openPeer = (id) =>
+  new Promise((resolve, reject) => {
+    const peer = id ? new Peer(id, PEER_OPTIONS) : new Peer(PEER_OPTIONS);
+    const timer = setTimeout(() => fail({ type: 'timeout' }), CONNECT_TIMEOUT);
+    const fail = (err) => {
+      clearTimeout(timer);
+      peer.destroy();
+      reject(err);
+    };
+    peer.once('error', fail);
+    peer.once('open', () => {
+      clearTimeout(timer);
+      peer.off('error', fail);
+      resolve(peer);
+    });
+  });
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Apre una stanza. Con `resume` riprende lo stesso codice dopo un ricaricamento della pagina.
+export async function openRoom({ resume, onMessage, onLeave }) {
+  let peer, code;
+  for (let attempt = 0; ; attempt++) {
+    code = resume ?? randomCode();
+    try {
+      peer = await openPeer(PREFIX + code);
+      break;
+    } catch (err) {
+      // Il server può tenere occupato il vecchio codice per qualche secondo.
+      if (err.type !== 'unavailable-id' || attempt >= 15) throw err;
+      if (resume) await wait(2000);
+    }
+  }
+
+  const conns = new Set();
+  const drop = (conn) => {
+    if (!conns.delete(conn)) return;
+    conn.close();
+    onLeave(conn);
+  };
+
+  peer.on('connection', (conn) => {
+    conn.on('open', () => {
+      conn.lastSeen = Date.now();
+      conns.add(conn);
+    });
+    conn.on('data', (msg) => {
+      conn.lastSeen = Date.now();
+      if (msg && typeof msg === 'object' && msg.t !== 'pong') onMessage(conn, msg);
+    });
+    conn.on('close', () => drop(conn));
+    conn.on('error', () => drop(conn));
+  });
+  peer.on('error', (err) => console.warn('PeerJS:', err.type));
+  // Chi è già collegato resta collegato; serve solo a far entrare altri.
+  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000));
+
+  const timer = setInterval(() => {
+    if (peer.disconnected && !peer.destroyed) peer.reconnect();
+    for (const conn of conns) {
+      if (Date.now() - conn.lastSeen > DEAD_AFTER) drop(conn);
+      else conn.send({ t: 'ping' });
+    }
+  }, PING_EVERY);
+
+  return {
+    code,
+    send: (conn, msg) => conns.has(conn) && conn.send(msg),
+    drop,
+    close() {
+      clearInterval(timer);
+      for (const conn of conns) conn.send({ t: 'closed' });
+      setTimeout(() => peer.destroy(), 300);
+    },
+  };
+}
+
+// Entra in una stanza e resta collegato, riprovando se la linea cade.
+// onStatus: 'connecting' | 'open' | 'retrying' | { failed: motivo }
+export function joinRoom(code, { hello, onMessage, onStatus }) {
+  let peer, conn, stopped = false, everOpen = false, lostAt = 0, lastSeen = 0, attempt = 0;
+
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+    peer?.destroy();
+  };
+  const fail = (reason) => {
+    if (stopped) return;
+    stop();
+    onStatus({ failed: reason });
+  };
+
+  async function connect() {
+    const mine = ++attempt;
+    const current = () => !stopped && mine === attempt;
+    try {
+      if (!peer || peer.destroyed || peer.disconnected) {
+        peer?.destroy();
+        const p = await openPeer();
+        if (!current()) return p.destroy();
+        peer = p;
+      }
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject({ type: 'timeout' }), CONNECT_TIMEOUT);
+        peer.removeAllListeners('error');
+        peer.on('error', reject);
+        const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+        c.on('open', () => {
+          clearTimeout(t);
+          if (!current()) return c.close();
+          conn = c;
+          everOpen = true;
+          lostAt = 0;
+          lastSeen = Date.now();
+          c.send({ t: 'join', ...hello() });
+          onStatus('open');
+          resolve();
+        });
+        c.on('data', (msg) => {
+          if (conn !== c || stopped) return;
+          lastSeen = Date.now();
+          if (msg.t === 'ping') c.send({ t: 'pong' });
+          else onMessage(msg);
+        });
+        c.on('close', () => conn === c && lost());
+        c.on('error', reject);
+      });
+    } catch (err) {
+      if (!current()) return;
+      if (!everOpen) return fail(err.type);
+      peer?.destroy();
+      if (Date.now() - lostAt > GIVE_UP_AFTER) return fail('lost');
+      await wait(2000);
+      if (current()) connect();
+    }
+  }
+
+  function lost() {
+    if (stopped) return;
+    const old = conn;
+    conn = null;
+    old?.close();
+    lostAt = Date.now();
+    onStatus('retrying');
+    connect();
+  }
+
+  const timer = setInterval(() => conn && Date.now() - lastSeen > DEAD_AFTER && lost(), 1000);
+
+  onStatus('connecting');
+  connect();
+  return {
+    send: (msg) => conn?.open && conn.send(msg),
+    stop() {
+      if (conn?.open) conn.send({ t: 'leave' });
+      // Lascia partire il messaggio prima di chiudere.
+      stopped = true;
+      clearInterval(timer);
+      setTimeout(() => peer?.destroy(), 300);
+    },
+  };
+}
