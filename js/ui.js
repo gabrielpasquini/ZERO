@@ -1,5 +1,5 @@
 // Disegna lo stato ricevuto dalla stanza. Non conosce le regole: mostra e chiede.
-import { backImage, cardImage, COLOR_NAMES, drawLogo, drawQr, suitImage, tileImage } from './sprites.js';
+import { arrowImage, backImage, cardImage, COLOR_NAMES, drawLogo, drawQr, suitImage, tileImage } from './sprites.js';
 import { sound } from './sound.js';
 import qrcode from '../vendor/qrcode.mjs';
 
@@ -21,6 +21,7 @@ export function initUi() {
   document.body.style.backgroundImage = tileImage();
   document.querySelectorAll('.logo').forEach(drawLogo);
   $('deck').style.backgroundImage = backImage();
+  $('dir').style.backgroundImage = arrowImage();
   const rules = [
     [{ color: 'b', value: 'skip' }, 'Salta: il prossimo giocatore perde il turno.'],
     [{ color: 'g', value: 'rev' }, 'Cambio giro: si gira nel verso opposto. In due vale come Salta.'],
@@ -187,7 +188,11 @@ export function renderGame(state, ctx) {
     for (let i = 0; i < e.n; i++) fly(backImage(), $('deck').getBoundingClientRect(), seatRect(v, e.seat), i * 90);
   }
   $('color').firstElementChild.style.backgroundImage = suitImage(v.color);
-  $('color').lastElementChild.textContent = COLOR_NAMES[v.color];
+  $('color').querySelector('span').textContent = COLOR_NAMES[v.color];
+  // La freccia segue la fila degli avversari in alto.
+  $('dir').hidden = v.players.length < 3;
+  $('dir').classList.toggle('left', v.dir < 0);
+  $('dir').setAttribute('aria-label', `Si gioca verso ${v.dir > 0 ? 'destra' : 'sinistra'}`);
   $('deck').disabled = !canDraw;
   $('deck').classList.toggle('hint', canDraw && !v.hand.some((c) => c.ok));
 
@@ -195,10 +200,8 @@ export function renderGame(state, ctx) {
   const turn = $('turn');
   turn.classList.toggle('mine', mine);
   turn.textContent = v.seat < 0 ? 'Entri alla prossima partita' : mine ? 'Tocca a te' : `Tocca a ${name(v.turn)}`;
-  const next = v.dir > 0 ? 'verso destra' : 'verso sinistra';
   const text = events.map((e) => describe(e, name)).filter(Boolean).join('. ');
-  if (text) $('event').textContent = text;
-  else if (fresh) $('event').textContent = v.players.length > 2 ? `Si gioca ${next}` : '';
+  if (text || fresh) $('event').textContent = text;
 
   const draw = $('draw');
   draw.hidden = !mine;
@@ -232,6 +235,7 @@ function renderOpponents(state, name, byId, ctx) {
   const { game: v } = state;
   const n = v.players.length;
   const seats = Array.from({ length: v.seat < 0 ? n : n - 1 }, (_, i) => (Math.max(v.seat, -1) + 1 + i) % n);
+  $('opponents').classList.toggle('many', seats.length > 4);
   $('opponents').replaceChildren(
     ...seats.map((seat) => {
       const g = v.players[seat];

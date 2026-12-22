@@ -234,6 +234,13 @@ export const suitImage = (color) =>
     return c;
   });
 
+export const arrowImage = () =>
+  cached('arrow', () => {
+    const [c, ctx] = canvas(17, 11);
+    outlined(ctx, parse('........##.....|........####...|.############..|.#############.|.############..|........####...|........##.....'), 1, 1, CREAM);
+    return c;
+  });
+
 // Piastrella di maiolica per lo sfondo.
 export const tileImage = () =>
   cached('tile', () => {
