@@ -22,8 +22,26 @@ export function cleanCode(text) {
   return text.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 }
 
-const openPeer = (id) =>
-  new Promise((resolve, reject) => {
+// La libreria si scarica in anticipo (vedi index.html) ma si esegue solo quando serve, per partire prima.
+let library;
+export function loadPeer() {
+  library ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = document.getElementById('peer-lib').href;
+    s.onload = resolve;
+    s.onerror = () => {
+      library = null;
+      s.remove();
+      reject({ type: 'network' });
+    };
+    document.head.append(s);
+  });
+  return library;
+}
+
+const openPeer = async (id) => {
+  await loadPeer();
+  return new Promise((resolve, reject) => {
     const peer = id ? new Peer(id, PEER_OPTIONS) : new Peer(PEER_OPTIONS);
     const timer = setTimeout(() => fail({ type: 'timeout' }), CONNECT_TIMEOUT);
     const fail = (err) => {
@@ -38,6 +56,7 @@ const openPeer = (id) =>
       resolve(peer);
     });
   });
+};
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

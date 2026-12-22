@@ -1,10 +1,10 @@
 // Il tavolo di gioco: disegna lo stato ricevuto e anima ciò che è successo. Non conosce le regole.
 import { CARD_NAMES, DARES, EDITIONS, WHEEL, WHEEL_TEXT } from './editions.js';
-import { animate, burst, calm, confetti, mood, pop, popup, shake, wait } from './fx.js';
+import { animate, burst, calm, confetti, mood, pop, popup, quiet, shake, wait } from './fx.js';
 import { arrowImage, backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
 import { sound } from './sound.js';
 import { draggable, dragging, targetOf } from './drag.js';
-import { $, cancelChoice, cardEl, cardName, choose, closeDialog, el, explain, hideTip, openDialog, playerList, refreshTip, show, showTip } from './ui.js';
+import { $, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
 const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
@@ -68,19 +68,6 @@ async function run() {
     if (!$('game').hidden) draw(state, ctx, fresh, names);
   }
   running = false;
-}
-
-// Disegna le carte della versione nei momenti liberi, così durante il gioco sono già pronte.
-function prepare(edition) {
-  const e = EDITIONS[edition];
-  const todo = [...e.deck(), ...(e.dark?.() ?? [])];
-  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(() => fn({ timeRemaining: () => 4 }), 60));
-  const step = (time) => {
-    do cardImage(todo.pop());
-    while (todo.length && time.timeRemaining() > 6);
-    if (todo.length) idle(step);
-  };
-  idle(step);
 }
 
 const nameOf = ({ room, game }) => {
@@ -161,6 +148,7 @@ function flyer(image) {
 // Passaggio semplice da un punto all'altro, per carte pescate e scambiate.
 async function fly(image, from, to, { delay = 0, ms = 260 } = {}) {
   if (!from || !to) return;
+  quiet(ms + delay);
   const c = flyer(image);
   const w = c.offsetWidth, h = c.offsetHeight;
   const at = (r) => `translate(${center(r)[0] - w / 2}px, ${center(r)[1] - h / 2}px) scale(${Math.min(1, Math.max(0.4, r.height / h))})`;
@@ -173,6 +161,7 @@ async function fly(image, from, to, { delay = 0, ms = 260 } = {}) {
 // Se è stata lanciata parte già con lo slancio della mano.
 function toss(card, from, to, { vx = 0, vy = 0, angle = 0 } = {}) {
   if (!from || !to || calm() || document.hidden) return Promise.resolve();
+  quiet(700);
   const c = flyer(card);
   const w = c.offsetWidth, h = c.offsetHeight;
   let [x, y] = center(from);
@@ -843,6 +832,7 @@ function lift(b) {
 }
 
 function aim(b, x, y) {
+  quiet(120);
   const over = targetOf(pileRects, { x, y });
   pilesNow().forEach((p, i) => p.classList.toggle('over', i === over));
 }
@@ -877,7 +867,7 @@ function reorder(b, { x, y }) {
   manual = true;
 }
 
-const natural = (a, b) => COLOR_ORDER.indexOf(a.color) - COLOR_ORDER.indexOf(b.color) || a.value.localeCompare(b.value);
+const natural = (a, b) => COLOR_ORDER.indexOf(a.color) - COLOR_ORDER.indexOf(b.color) || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0);
 // Le carte nella posizione scelta; quelle nuove entrano accanto alle loro simili.
 function sorted() {
   const slots = [...$('hand').children];
@@ -930,17 +920,26 @@ function drawHand(v, fresh) {
 }
 
 // Ventaglio: le carte si sovrappongono quanto basta; se sono troppe vanno su più file.
+// La larghezza la dice il browser quando cambia: chiederla a ogni mossa lo costringe a rifare i conti.
+let handWidth = 0;
+new ResizeObserver(([e]) => {
+  if (Math.abs(e.contentRect.width - handWidth) < 1 || !e.contentRect.width) return;
+  handWidth = e.contentRect.width;
+  fitHand();
+}).observe($('hand'));
+
 export function fitHand() {
   const slots = sorted();
   if (!slots.length) return;
-  const w = slots[0].offsetWidth, h = slots[0].offsetHeight;
-  const width = $('hand').clientWidth;
+  const w = cardWidth, h = cardHeight;
+  const width = (handWidth ||= $('hand').clientWidth);
   const min = w * 0.4;
   const perRow = Math.max(4, Math.floor((width - w) / min) + 1);
   const rows = Math.min(3, Math.ceil(slots.length / perRow));
   const size = Math.ceil(slots.length / rows);
   const lift = h * 0.42;
-  $('hand').style.height = `${h + 26 + (rows - 1) * lift}px`;
+  const tall = `${h + 26 + (rows - 1) * lift}px`;
+  if ($('hand').style.height !== tall) $('hand').style.height = tall;
   slots.forEach((b, i) => {
     b.style.zIndex = i;
     if (b.classList.contains('held')) return; // la sta tenendo il giocatore
@@ -951,7 +950,8 @@ export function fitHand() {
     const off = k - (n - 1) / 2;
     const angle = rows > 1 ? 0 : off * Math.min(3, 26 / n);
     const drop = rows > 1 ? 0 : (off / Math.max(1, n / 2)) ** 2 * 12;
-    b.style.transform = `translate(${width / 2 - w / 2 + off * step}px, ${drop - 4 - (rows - 1 - row) * lift}px) rotate(${angle}deg)`;
+    const place = `translate(${width / 2 - w / 2 + off * step}px, ${drop - 4 - (rows - 1 - row) * lift}px) rotate(${angle}deg)`;
+    if (b.style.transform !== place) b.style.transform = place;
   });
 }
 

@@ -225,7 +225,8 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .slot.reading .card { transform: translateY(calc(-12 * var(--p))); }
 @media (hover: hover) { .slot:hover:not(.held, .reading) .card { transform: translateY(calc(-7 * var(--p))); } }
 .slot:focus-visible { outline-offset: -2px; }
-.slot.held { z-index: 40 !important; cursor: grabbing; transition: none; }
+.slot, .opp { contain: layout style; }
+.slot.held { will-change: transform; z-index: 40 !important; cursor: grabbing; transition: none; }
 .slot.held .sway { animation: none; }
 .slot.held .card { transform: scale(1.08); box-shadow: 0 calc(7 * var(--p)) 0 calc(-1 * var(--p)) rgb(8 10 16 / .35); }
 .lite .sway, .lite #fan .card, .lite .logo, .lite .wild::after { animation: none !important; }

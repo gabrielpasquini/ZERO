@@ -1,4 +1,4 @@
-import { cleanCode, CODE_LENGTH, joinRoom, openRoom } from './net.js';
+import { cleanCode, CODE_LENGTH, joinRoom, loadPeer, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
 import { calm, isLite, setLite } from './fx.js';
 import { isOn, sound, toggle } from './sound.js';
@@ -353,3 +353,4 @@ const saved = sessionStorage.getItem(HOST_KEY);
 if (saved) host(JSON.parse(saved));
 else fromLink();
 window.zeroReady = true;
+(window.requestIdleCallback ?? setTimeout)(() => loadPeer().catch(() => {}));

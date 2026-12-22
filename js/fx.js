@@ -1,7 +1,8 @@
 // Effetti: sfondo di vernice in movimento, particelle, scritte che saltano, scosse.
 import { PALETTE } from './sprites.js';
 
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+export const calm = () => reduced.matches;
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Animazione che non resta mai appesa, neppure con la scheda in secondo piano.
@@ -66,6 +67,9 @@ export function mood(name) {
 let lite = false;
 let auto = true;
 let wake = () => {};
+// Mentre una carta si muove lo sfondo aspetta: tutta la potenza va alla carta.
+let quietUntil = 0;
+export const quiet = (ms) => (quietUntil = Math.max(quietUntil, performance.now() + ms));
 export const isLite = () => lite;
 export function setLite(on, chosen = false) {
   lite = on;
@@ -75,6 +79,8 @@ export function setLite(on, chosen = false) {
 }
 
 export function startBackground(canvas) {
+  // Dispositivi con poca memoria o pochi processori: si parte già leggeri.
+  if (auto && ((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2)) setLite(true);
   const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
   if (!gl) return; // resta il colore del CSS
   const compile = (type, src) => {
@@ -120,14 +126,14 @@ export function startBackground(canvas) {
     if (now - since < 2000) return;
     slow = count / ((now - since) / 1000) < 40 ? slow + 1 : 0;
     since = 0;
-    if (slow >= 3) setLite(true);
+    if (slow >= 2) setLite(true);
   };
 
   const frame = (now) => {
     watch(now);
     const still = lite || calm();
     // 30 immagini al secondo a passo regolare: di più su questi toni netti non si nota.
-    if (now - last >= 30) {
+    if (now - last >= 30 && now > quietUntil) {
       clock += still ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
       let moving = false;
@@ -157,7 +163,12 @@ export function startBackground(canvas) {
     last = 0;
     requestAnimationFrame(frame);
   };
-  addEventListener('resize', resize);
+  // Sui telefoni la barra degli indirizzi cambia di continuo l'altezza: per così poco non si ricomincia da capo.
+  addEventListener('resize', () => {
+    const w = Math.ceil(innerWidth / 6), h = Math.ceil(innerHeight / 6);
+    if (w !== canvas.width || Math.abs(h - canvas.height) > 20) resize();
+  });
+  canvas.addEventListener('webglcontextlost', () => (canvas.hidden = true)); // resta il colore del CSS
   resize();
 }
 
@@ -190,7 +201,7 @@ function tick() {
 function add(list) {
   if (calm() || document.hidden) return;
   const idle = !bits.length;
-  bits.push(...list);
+  bits.push(...(lite ? list.filter((_, i) => i % 3 === 0) : list));
   if (!idle) return;
   layer.width = Math.ceil(innerWidth / PX);
   layer.height = Math.ceil(innerHeight / PX);
@@ -242,6 +253,8 @@ export function popup(text, rect, color = '#fbeecb', delay = 0) {
 }
 
 export function shake(el, power = 6) {
+  if (lite) return; // muove tutta la pagina
+
   const p = () => (Math.random() * 2 - 1) * power;
   animate(el, [{ transform: 'none' }, ...Array.from({ length: 5 }, (_, i) => ({ transform: `translate(${p() / (1 + i * 0.5)}px, ${p() / (1 + i * 0.5)}px) rotate(${p() * 0.06}deg)` })), { transform: 'none' }], { duration: 280 });
 }

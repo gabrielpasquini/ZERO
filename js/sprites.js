@@ -1,4 +1,6 @@
 // Tutta la grafica è disegnata qui, pixel per pixel, e ingrandita dal CSS senza sfumature.
+// I disegni si rileggono subito dopo: tenerli fuori dalla scheda video è molto più rapido.
+const CPU = { willReadFrequently: true };
 
 export const INK = '#1b1626';
 export const CREAM = '#fbeecb';
@@ -172,7 +174,7 @@ function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return [c, c.getContext('2d')];
+  return [c, c.getContext('2d', CPU)];
 }
 
 function stamp(ctx, grid, x, y, color) {
@@ -328,19 +330,20 @@ const cached = (key, draw) => {
 };
 
 const cardKey = (c) => [c.color, c.value, c.mark, c.alt?.color, c.alt?.value, c.night].join();
+// Le immagini restano della loro misura minima e le ingrandisce il CSS: meno memoria e nessuna attesa.
 // dim: versione scurita per le carte non giocabili (un filtro CSS su ogni carta peserebbe sul telefono).
 export const cardImage = (card, dim = false) =>
   cached(cardKey(card) + (dim ? 'dim' : ''), () => {
     const c = drawCard(card);
     if (dim) {
-      const ctx = c.getContext('2d');
+      const ctx = c.getContext('2d', CPU);
       ctx.globalCompositeOperation = 'source-atop';
       ctx.fillStyle = 'rgba(0,0,0,.45)';
       ctx.fillRect(0, 0, c.width, c.height);
     }
-    return enlarge(c);
+    return c;
   });
-export const backImage = () => cached('back', () => enlarge(drawBack()));
+export const backImage = () => cached('back', () => drawBack());
 
 // Carta in miniatura, per le mani degli altri: dorso o faccia.
 export const miniImage = (card) =>
@@ -361,7 +364,7 @@ export const miniImage = (card) =>
       ctx.fillStyle = PALETTE.r.base;
       ctx.fillRect(4, 6, 3, 4);
     }
-    return enlarge(c);
+    return c;
   });
 
 const tone = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(Math.min(255, parseInt(hex.slice(i, i + 2), 16) * k))).join()})`;
@@ -444,7 +447,7 @@ export function drawLogo(c) {
   const letters = ['Z', 'E', 'R'].map((l) => scale(parse(GLYPHS[l]), 3));
   c.width = 74;
   c.height = 28;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', CPU);
   letters.forEach((g, i) => outlined(ctx, g, 2 + i * 18, 3, [PALETTE.y.light, PALETTE.g.light, PALETTE.b.light][i], 2));
   ctx.fillStyle = INK;
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [0, 2], [0, 3]])
@@ -458,7 +461,7 @@ export function drawLogo(c) {
 export function drawQr(c, qr) {
   const n = qr.getModuleCount(), m = 3;
   c.width = c.height = n + m * 2;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', CPU);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = INK;
@@ -490,8 +493,8 @@ let wheel;
 // Ruotata pixel per pixel, senza sfumature. angle in gradi.
 export function drawWheel(c, slots, angle) {
   wheel ??= wheelBase(slots);
-  const ctx = c.getContext('2d');
-  const from = wheel.getContext('2d').getImageData(0, 0, 60, 60).data;
+  const ctx = c.getContext('2d', CPU);
+  const from = wheel.getContext('2d', CPU).getImageData(0, 0, 60, 60).data;
   const to = ctx.createImageData(60, 60);
   const a = (-angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
   for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {

@@ -13,8 +13,10 @@ export function versioned(html = read('index.html')) {
   for (const f of [...files, 'css/style.css', 'vendor/peerjs.min.js']) hash.update(read(f));
   const v = hash.digest('hex').slice(0, 8);
   const imports = Object.fromEntries(files.map((f) => [`./${f}`, `./${f}?v=${v}`]));
+  // I moduli si scaricano tutti insieme invece che uno dopo l'altro.
+  const preloads = files.filter((f) => f !== 'vendor/qrcode.mjs').map((f) => `<link rel="modulepreload" href="${f}?v=${v}">`).join('');
   return html
-    .replace(/<script type="importmap">[^]*?<\/script>/, `<script type="importmap">${JSON.stringify({ imports })}</script>`)
+    .replace(/<script type="importmap">[^]*?<\/script>(<link rel="modulepreload"[^>]*>)*/, `<script type="importmap">${JSON.stringify({ imports })}</script>${preloads}`)
     .replace(/(css\/style\.css|vendor\/peerjs\.min\.js|js\/main\.js)(\?v=\w+)?(?="(?: ?>|><))/g, `$1?v=${v}`);
 }
 

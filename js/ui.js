@@ -2,9 +2,8 @@
 import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
 import { TIMES } from './room.js';
 import { mood, startBackground, startParticles } from './fx.js';
-import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage } from './sprites.js';
+import { arrowImage, cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage } from './sprites.js';
 import { MAX_PLAYERS } from './engine.js';
-import qrcode from '../vendor/qrcode.mjs';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -41,6 +40,8 @@ export function explain(card, rules = {}, edition) {
 }
 
 // Misure dei pixel disegnati, arrotondate ai pixel veri dello schermo: così i bordi restano netti.
+export let cardWidth = 76;
+export let cardHeight = 112;
 export function fitPixels() {
   const dpr = devicePixelRatio || 1;
   const snap = (v) => Math.max(1, Math.round(v * dpr)) / dpr;
@@ -48,7 +49,9 @@ export function fitPixels() {
   const root = document.documentElement.style;
   root.setProperty('--u', `${snap(1.5)}px`);
   root.setProperty('--t', `${snap(large ? 3 : 2)}px`);
-  root.setProperty('--p', `${snap(large ? 3 : 2)}px`);
+  const p = snap(large ? 3 : 2);
+  root.setProperty('--p', `${p}px`);
+  [cardWidth, cardHeight] = [38 * p, 56 * p];
 }
 
 // Punti in cui i nomi lunghi possono andare a capo.
@@ -65,9 +68,16 @@ export function initUi() {
   document.documentElement.style.setProperty('--home', homeImage());
   fitPixels();
   for (const [name, args] of Object.entries(FRAMES)) document.documentElement.style.setProperty(`--f-${name}`, frameImage(...args));
-  startBackground($('bg'));
   startParticles($('fx'));
   document.querySelectorAll('.logo').forEach(drawLogo);
+  // Prima compare la pagina, poi il contorno, un pezzo alla volta.
+  requestAnimationFrame(() => setTimeout(() => {
+    startBackground($('bg'));
+    setTimeout(drawFan);
+  }));
+}
+
+function drawFan() {
   const fan = Object.values(EDITIONS).map((e) => e.cover).filter((_, i) => i % 2 === 0).slice(0, 5);
   $('fan').append(...fan.map((c, i) => {
     const e = cardEl(c);
@@ -181,14 +191,17 @@ export function renderRoom(state, ctx) {
   $('room-code').textContent = room.code;
   if (qrFor !== room.code) {
     qrFor = room.code;
-    const qr = qrcode(0, 'M');
-    qr.addData(inviteUrl(room.code));
-    qr.make();
-    drawQr($('qr'), qr);
+    import('../vendor/qrcode.mjs').then(({ default: qrcode }) => {
+      const qr = qrcode(0, 'M');
+      qr.addData(inviteUrl(room.code));
+      qr.make();
+      drawQr($('qr'), qr);
+    }).catch(() => { qrFor = null; });
   }
   $('room-count').textContent = `${room.players.length}/${EDITIONS[room.opts.edition].players ?? MAX_PLAYERS}`;
   playerList($('room-players'), state, ctx);
   renderEditions(room.opts, ctx);
+  prepare(room.opts.edition);
   $('host-tools').hidden = !ctx.isHost;
   $('add-bot').disabled = room.players.length >= MAX_PLAYERS;
   $('start').disabled = !!room.problem;
@@ -201,6 +214,30 @@ export function renderRoom(state, ctx) {
     return b;
   }));
   $('room-wait').textContent = room.problem ?? (ctx.isHost ? '' : 'Aspetta che chi ha creato la stanza inizi la partita.');
+}
+
+// Disegna le carte della versione nei momenti liberi, così all'inizio della partita sono già pronte.
+let preparing;
+export function prepare(edition) {
+  if (preparing === edition) return;
+  preparing = edition;
+  const e = EDITIONS[edition];
+  const seen = new Set();
+  const todo = [...e.deck(), ...(e.dark?.() ?? [])].filter((c) => {
+    const key = JSON.stringify(c);
+    return !seen.has(key) && seen.add(key);
+  }).flatMap((c) => [[c, true], [c, false]]);
+  const extra = Array.from({ length: 32 }, (_, i) => () => arrowImage(i % 16, i < 16));
+  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(() => fn({ timeRemaining: () => 0 }), 30));
+  const step = (time) => {
+    if (preparing !== edition) return;
+    do {
+      if (todo.length) cardImage(...todo.pop());
+      else extra.pop()();
+    } while (todo.length + extra.length && time.timeRemaining() > 5);
+    if (todo.length + extra.length) idle(step);
+  };
+  idle(step);
 }
 
 let drawnOptions;
