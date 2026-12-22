@@ -13,24 +13,30 @@ export function animate(el, frames, opts) {
 
 // ---------- Sfondo ----------
 
+// Rotazione e fasi si calcolano qui e non nello shader: sui telefoni i numeri dello shader hanno
+// poca precisione e con il passare dei minuti lo sfondo andrebbe a scatti.
 const FRAGMENT = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
-uniform vec2 size; uniform float time; uniform vec3 a, b, c;
+#endif
+uniform vec2 size, spin; uniform vec2 phase[4]; uniform vec3 a, b, c;
 void main() {
   vec2 p = (gl_FragCoord.xy - 0.5 * size) / min(size.x, size.y);
   float r = length(p);
-  float turn = 2.6 * exp(-1.1 * r) + 0.04 * time;
-  p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * p * 3.2;
-  for (int i = 0; i < 5; i++) {
-    float k = float(i);
-    p += 0.6 * sin(p.yx * 1.6 + vec2(0.23, -0.19) * time + k * 1.4);
-    p *= 1.05;
-  }
+  float turn = 2.6 / (1.0 + 1.3 * r + 0.8 * r * r);
+  float co = cos(turn), si = sin(turn);
+  p = mat2(co, -si, si, co) * p;
+  p = mat2(spin.x, -spin.y, spin.y, spin.x) * p * 3.2;
+  p += 0.6 * sin(p.yx * 1.6 + phase[0]);
+  p += 0.6 * sin(p.yx * 1.7 + phase[1]);
+  p += 0.6 * sin(p.yx * 1.8 + phase[2]);
+  p += 0.6 * sin(p.yx * 1.9 + phase[3]);
   // Pochi toni netti, come vernice in pixel.
   float v = floor((0.5 + 0.5 * sin(p.x + p.y)) * 5.0) / 4.0;
-  float w = 0.5 + 0.5 * cos(p.x * 0.7 - p.y * 1.3);
-  vec3 col = mix(a, b, clamp(v, 0.0, 1.0));
-  if (w > 0.8) col = mix(col, c, 0.7);
+  vec3 col = mix(a, b, min(v, 1.0));
+  if (cos(p.x * 0.7 - p.y * 1.3) > 0.6) col = mix(col, c, 0.7);
   col *= 1.0 - 0.09 * floor(r * 4.0) * 0.8;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -44,11 +50,28 @@ const MOODS = {
   t: ['#133f49', '#1b5e61', '#0c2430'], v: ['#33215f', '#4a3183', '#181031'],
   w: ['#33304f', '#46406a', '#1d1a30'],
 };
-let target = MOODS.menu.map(rgb);
+let moodNow = MOODS.menu;
+let target = moodNow.map(rgb);
 let current = target.map((c) => [...c]);
 
 export function mood(name) {
-  target = (MOODS[name] ?? MOODS.menu).map(rgb);
+  const next = MOODS[name] ?? MOODS.menu;
+  if (next === moodNow) return;
+  moodNow = next;
+  target = next.map(rgb);
+  wake();
+}
+
+// Sfondo fermo e carte che non ondeggiano: scelto dal giocatore, o da soli se il dispositivo fatica.
+let lite = false;
+let auto = true;
+let wake = () => {};
+export const isLite = () => lite;
+export function setLite(on, chosen = false) {
+  lite = on;
+  if (chosen) auto = false;
+  document.body.classList.toggle('lite', on);
+  wake();
 }
 
 export function startBackground(canvas) {
@@ -70,27 +93,72 @@ export function startBackground(canvas) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const u = Object.fromEntries(['size', 'time', 'a', 'b', 'c'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  const u = Object.fromEntries(['size', 'spin', 'phase', 'a', 'b', 'c'].map((n) => [n, gl.getUniformLocation(prog, n)]));
 
-  let last = 0;
-  const frame = (now) => {
-    requestAnimationFrame(frame);
-    // Bastano 25 immagini al secondo, e nessuna se la pagina è nascosta.
-    if (document.hidden || now - last < 40) return;
-    last = now;
-    const w = Math.ceil(innerWidth / 5), h = Math.ceil(innerHeight / 5);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      gl.viewport(0, 0, w, h);
-    }
-    current.forEach((c, i) => c.forEach((v, k) => (c[k] = v + (target[i][k] - v) * 0.07)));
-    gl.uniform2f(u.size, w, h);
-    gl.uniform1f(u.time, calm() ? 20 : now / 1000);
-    ['a', 'b', 'c'].forEach((n, i) => gl.uniform3fv(u[n], current[i]));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const TAU = Math.PI * 2;
+  const phases = new Float32Array(8);
+  let clock = 0; // secondi di movimento
+  let last = 0, seen = 0, running = false;
+  let slow = 0, count = 0, since = 0;
+
+  const resize = () => {
+    // Pixel dello sfondo grandi 6 punti: bastano poche migliaia di pixel da calcolare.
+    canvas.width = Math.ceil(innerWidth / 6);
+    canvas.height = Math.ceil(innerHeight / 6);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(u.size, canvas.width, canvas.height);
+    wake();
   };
-  requestAnimationFrame(frame);
+
+  // Se per tre controlli di fila le immagini al secondo restano poche, si alleggerisce tutto.
+  const watch = (now) => {
+    if (!auto || lite) return;
+    if (now - seen > 400) since = 0; // la pagina era in pausa
+    seen = now;
+    if (!since) return void ([since, count] = [now, 0]);
+    count++;
+    if (now - since < 2000) return;
+    slow = count / ((now - since) / 1000) < 40 ? slow + 1 : 0;
+    since = 0;
+    if (slow >= 3) setLite(true);
+  };
+
+  const frame = (now) => {
+    watch(now);
+    const still = lite || calm();
+    // 30 immagini al secondo a passo regolare: di più su questi toni netti non si nota.
+    if (now - last >= 30) {
+      clock += still ? 0 : Math.min(0.1, (now - last) / 1000);
+      last = now;
+      let moving = false;
+      current.forEach((c, i) => c.forEach((v, k) => {
+        const d = target[i][k] - v;
+        if (Math.abs(d) > 0.002) moving = true;
+        c[k] = Math.abs(d) > 0.002 ? v + d * 0.09 : target[i][k];
+      }));
+      for (let i = 0; i < 4; i++) {
+        phases[i * 2] = (20 + 0.23 * clock + i * 1.4) % TAU;
+        phases[i * 2 + 1] = (20 - 0.19 * (clock % (TAU / 0.19)) + i * 1.4) % TAU;
+      }
+      gl.uniform2fv(u.phase, phases);
+      gl.uniform2f(u.spin, Math.cos(0.04 * clock), Math.sin(0.04 * clock));
+      gl.uniform3fv(u.a, current[0]);
+      gl.uniform3fv(u.b, current[1]);
+      gl.uniform3fv(u.c, current[2]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Fermo e con il colore giusto: non serve più disegnare finché qualcosa non cambia.
+      if (still && !moving) return void (running = false);
+    }
+    requestAnimationFrame(frame);
+  };
+  wake = () => {
+    if (running) return;
+    running = true;
+    last = 0;
+    requestAnimationFrame(frame);
+  };
+  addEventListener('resize', resize);
+  resize();
 }
 
 // ---------- Particelle ----------
@@ -101,11 +169,11 @@ let layer, pen, bits = [];
 export function startParticles(canvas) {
   layer = canvas;
   pen = canvas.getContext('2d');
+  canvas.hidden = true;
 }
 
 function tick() {
-  layer.width = Math.ceil(innerWidth / PX);
-  layer.height = Math.ceil(innerHeight / PX);
+  pen.clearRect(0, 0, layer.width, layer.height);
   bits = bits.filter((b) => --b.life > 0 && b.y < layer.height + 4);
   for (const b of bits) {
     b.x += b.vx;
@@ -116,13 +184,18 @@ function tick() {
     pen.fillRect(Math.round(b.x), Math.round(b.y), b.size, b.flat && b.life % 8 < 4 ? 1 : b.size);
   }
   if (bits.length) requestAnimationFrame(tick);
+  else layer.hidden = true; // nessun livello a tutto schermo quando non serve
 }
 
 function add(list) {
   if (calm() || document.hidden) return;
   const idle = !bits.length;
   bits.push(...list);
-  if (idle) requestAnimationFrame(tick);
+  if (!idle) return;
+  layer.width = Math.ceil(innerWidth / PX);
+  layer.height = Math.ceil(innerHeight / PX);
+  layer.hidden = false;
+  requestAnimationFrame(tick);
 }
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];

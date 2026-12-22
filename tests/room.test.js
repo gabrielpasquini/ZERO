@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import test, { mock } from 'node:test';
+import { Room } from '../js/room.js';
+
+function table(time) {
+  let last;
+  const room = new Room({ send() {}, drop() {}, onSave() {}, onLocal: (m) => m.t === 'state' && (last = m), hostName: 'Io' });
+  room.addPlayer('Tu'); // un'altra persona, collegata
+  room.setOptions({ time });
+  room.start();
+  return { room, state: () => last };
+}
+
+test('se il tempo scade si pesca e il turno passa', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { room, state } = table(15);
+  const { turn } = room.game;
+  const before = room.game.players[turn].hand.length;
+  assert.equal(state().clock.total, 15000);
+  mock.timers.tick(14900);
+  assert.equal(room.game.turn, turn);
+  mock.timers.tick(200);
+  assert.notEqual(room.game.turn, turn);
+  assert.equal(room.game.players[turn].hand.length, before + 1);
+  assert.ok(state().clock.left > 14000);
+  room.close();
+  mock.timers.reset();
+});
+
+test('un aggiornamento qualsiasi non regala tempo, e senza limite non scade mai', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const a = table(30);
+  mock.timers.tick(10000);
+  a.room.update();
+  assert.equal(a.state().clock.left, 20000);
+  a.room.close();
+  const b = table(0);
+  const { turn } = b.room.game;
+  mock.timers.tick(3600000);
+  assert.equal(b.room.game.turn, turn);
+  assert.equal(b.state().clock, null);
+  b.room.close();
+  mock.timers.reset();
+});
+
+test('con il tempo che scade sempre ogni versione va avanti senza bloccarsi', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const edition of ['classic', 'flip', 'mercy', 'allwild', 'attack', 'flex', 'spin', 'party', 'triple', 'dare', 'h2o']) {
+    const { room } = table(15);
+    room.setOptions({ edition });
+    room.start();
+    const from = room.game.seq;
+    for (let i = 0; i < 40 && room.phase === 'game'; i++) mock.timers.tick(20000);
+    assert.ok(room.phase === 'end' || room.game.seq >= from + 30, edition);
+    room.close();
+  }
+  mock.timers.reset();
+});
+
+test('una stanza chiusa non riporta nessuno in partita quando gli ospiti si scollegano', () => {
+  const seen = [];
+  const room = new Room({ send() {}, drop() {}, onSave() {}, onLocal: (m) => seen.push(m), hostName: 'Io' });
+  const conn = {};
+  room.join(conn, { name: 'Tu' });
+  room.start();
+  room.close();
+  const before = seen.length;
+  room.onLeave(conn);
+  assert.equal(seen.length, before);
+});

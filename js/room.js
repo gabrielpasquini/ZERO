@@ -1,10 +1,12 @@
 // La stanza: esiste solo sul dispositivo di chi l'ha creata, che fa da arbitro.
 // Riceve richieste dai giocatori, le controlla e manda a ognuno solo ciò che può vedere.
-import { act, botMove, MAX_PLAYERS, newGame, playersProblem, shuffle, viewFor } from './engine.js';
+import { act, botMove, canPass, MAX_PLAYERS, newGame, playersProblem, shuffle, viewFor } from './engine.js';
 import { DARES, EDITIONS, OPTIONS } from './editions.js';
 import { randomId } from './net.js';
 
 const BOT_NAMES = ['Limone', 'Arancia', 'Cedro', 'Lime', 'Pompelmo', 'Mandarino', 'Bergamotto', 'Clementina', 'Chinotto'];
+export const TIMES = [15, 30, 60, 0]; // secondi per ogni mossa, 0 = senza limite
+const JUDGE_TIME = 120; // chi giudica deve lasciare il tempo di fare la prova
 const OFFLINE_DELAY = 8000; // attesa prima che il computer giochi per chi è caduto
 
 export const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
@@ -16,6 +18,8 @@ export class Room {
     this.code = saved?.code ?? null;
     this.phase = saved?.phase ?? 'lobby'; // lobby | game | end
     this.opts = saved?.opts ?? { edition: 'classic', dares: 'family' };
+    this.opts.time ??= 30;
+    this.deadline = null; // { at, total }: entro quando va fatta la mossa in corso
     this.game = saved?.game ?? null;
     this.players = saved?.players ?? [];
     this.conns = new Map(); // id giocatore -> connessione
@@ -117,6 +121,7 @@ export class Room {
     const { edition = this.opts.edition, dares = this.opts.dares } = change;
     if (!EDITIONS[edition] || !DARES[dares]) return;
     Object.assign(this.opts, { edition, dares });
+    if (TIMES.includes(change.time)) this.opts.time = change.time;
     for (const o of Object.keys(OPTIONS)) if (o in change) this.opts[o] = !!change[o];
     this.update();
   }
@@ -134,6 +139,7 @@ export class Room {
     const first = this.players.findIndex((p) => won.includes(p.id));
     this.game = newGame(this.players, this.opts, first >= 0 ? first : Math.floor(Math.random() * this.players.length));
     this.phase = 'game';
+    this.deadline = null;
     this.update();
   }
 
@@ -148,6 +154,8 @@ export class Room {
     if (this.phase !== 'game') return;
     const error = act(this.game, this.seatOf(p), a);
     if (error) return this.deliver(p, { t: 'error', text: error });
+    // Chiamare ULTIMA o beccare qualcuno non regala altro tempo.
+    if (a.type !== 'call' && a.type !== 'catch') this.deadline = null;
     if (this.game.winners) {
       for (const i of this.game.winners) this.playerAt(i).wins++;
       this.phase = 'end';
@@ -160,7 +168,25 @@ export class Room {
     else if (this.conns.has(p.id)) this.send(this.conns.get(p.id), msg);
   }
 
+  // Tempo scaduto: si pesca e il turno passa. Alle domande in sospeso risponde il computer.
+  timeUp(seat) {
+    const g = this.game;
+    const p = this.playerAt(seat);
+    const waits = () => this.phase === 'game' && (g.ask ? g.ask.seats.includes(seat) && g.ask.answers[seat] === undefined : g.turn === seat);
+    this.deadline = null;
+    this.late = seat;
+    // Pescare può lasciare una carta giocabile: in quel caso si passa, o la si gioca se è obbligatorio.
+    for (let i = 0; i < 4 && waits(); i++) {
+      const seq = g.seq;
+      this.act(p, g.ask ? botMove(g, seat) : canPass(g) ? { type: 'pass' } : g.drawn === null ? { type: 'draw' } : botMove(g, seat));
+      if (g.seq === seq || g.ask) break;
+    }
+    this.late = undefined;
+  }
+
   update() {
+    if (this.phase === 'closed') return; // gli ospiti si scollegano dopo la chiusura
+    this.schedule();
     const room = {
       code: this.code,
       phase: this.phase,
@@ -168,19 +194,20 @@ export class Room {
       problem: playersProblem(this.opts.edition, this.players.length),
       players: this.players.map(({ id, name, bot, wins, on, host }) => ({ id, name, bot, wins, on, host: !!host })),
     };
+    const clock = this.phase === 'game' && this.deadline ? { left: Math.max(0, this.deadline.at - Date.now()), total: this.deadline.total } : null;
     for (const p of this.players) {
       if (p.bot) continue;
-      this.deliver(p, { t: 'state', you: p.id, room, game: this.game && viewFor(this.game, this.seatOf(p)) });
+      this.deliver(p, { t: 'state', you: p.id, room, game: this.game && viewFor(this.game, this.seatOf(p)), clock, late: this.late });
     }
     this.onSave({ code: this.code, phase: this.phase, opts: this.opts, game: this.game, players: this.players });
-    this.scheduleBots();
   }
 
   playerAt(seat) {
     return this.players.find((p) => p.id === this.game.players[seat].id);
   }
 
-  scheduleBots() {
+  // Prepara la prossima mossa automatica: del computer, di chi è caduto o di chi lascia scadere il tempo.
+  schedule() {
     clearTimeout(this.turnTimer);
     if (this.phase !== 'game') return;
     const { ask, turn, events } = this.game;
@@ -190,9 +217,15 @@ export class Room {
     const seat = seats.find((i) => this.playerAt(i).bot) ?? seats.find((i) => !this.playerAt(i).on);
     if (seat !== undefined) {
       const p = this.playerAt(seat);
+      this.deadline = p.bot ? null : { at: Date.now() + OFFLINE_DELAY + show, total: OFFLINE_DELAY };
       const delay = p.bot ? 1100 + Math.random() * 700 : OFFLINE_DELAY;
       this.turnTimer = setTimeout(() => this.act(p, botMove(this.game, seat)), delay + show);
-    }
+    } else if (this.opts.time) {
+      const total = 1000 * (ask?.type === 'judge' ? Math.max(JUDGE_TIME, this.opts.time) : this.opts.time);
+      // Chi rientra mentre il suo posto era del computer riparte con il tempo intero.
+      if (!this.deadline || this.deadline.total !== total) this.deadline = { at: Date.now() + total + show, total };
+      this.turnTimer = setTimeout(() => this.timeUp(seats[0]), this.deadline.at - Date.now());
+    } else this.deadline = null;
 
     // Ogni tanto un computer si accorge di chi ha dimenticato ULTIMA.
     const exposed = this.game.players.findIndex((x) => x.exposed);

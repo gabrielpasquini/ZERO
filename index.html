@@ -8,8 +8,8 @@
   <title>ZERO, il gioco di carte</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=2c0a3db6">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=2c0a3db6","./js/drag.js":"./js/drag.js?v=2c0a3db6","./js/editions.js":"./js/editions.js?v=2c0a3db6","./js/engine.js":"./js/engine.js?v=2c0a3db6","./js/fx.js":"./js/fx.js?v=2c0a3db6","./js/main.js":"./js/main.js?v=2c0a3db6","./js/net.js":"./js/net.js?v=2c0a3db6","./js/room.js":"./js/room.js?v=2c0a3db6","./js/sound.js":"./js/sound.js?v=2c0a3db6","./js/sprites.js":"./js/sprites.js?v=2c0a3db6","./js/table.js":"./js/table.js?v=2c0a3db6","./js/ui.js":"./js/ui.js?v=2c0a3db6","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=2c0a3db6"}}</script>
+  <link rel="stylesheet" href="css/style.css?v=fa263261">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=fa263261","./js/drag.js":"./js/drag.js?v=fa263261","./js/editions.js":"./js/editions.js?v=fa263261","./js/engine.js":"./js/engine.js?v=fa263261","./js/fx.js":"./js/fx.js?v=fa263261","./js/main.js":"./js/main.js?v=fa263261","./js/net.js":"./js/net.js?v=fa263261","./js/room.js":"./js/room.js?v=fa263261","./js/sound.js":"./js/sound.js?v=fa263261","./js/sprites.js":"./js/sprites.js?v=fa263261","./js/table.js":"./js/table.js?v=fa263261","./js/ui.js":"./js/ui.js?v=fa263261","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=fa263261"}}</script>
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -43,6 +43,7 @@
   </main>
 
   <main id="room" class="screen" hidden>
+    <button type="button" class="btn red home" data-leave><i></i>Torna alla home</button>
     <section class="panel invite">
       <p class="room-code" id="room-code" aria-label="Codice della stanza"></p>
       <canvas id="qr" role="img" aria-label="Codice QR per entrare nella stanza"></canvas>
@@ -65,6 +66,10 @@
       <h2>Giocatori <span id="room-count"></span></h2>
       <ul id="room-players" class="players"></ul>
       <button type="button" id="to-edition" class="btn dark"></button>
+      <div id="times">
+        <h3>Tempo per ogni mossa</h3>
+        <div></div>
+      </div>
       <div id="host-tools">
         <div class="pair">
           <button type="button" id="add-bot" class="btn dark">+ Computer</button>
@@ -73,7 +78,6 @@
         <button type="button" id="start" class="btn blue big">Gioca</button>
       </div>
       <p id="room-wait"></p>
-      <button type="button" class="link" data-leave>Esci dalla stanza</button>
     </section>
   </main>
 
@@ -86,17 +90,22 @@
         <div class="stat" id="stat-deck"><small>Mazzo</small><b></b></div>
       </div>
       <ol id="log" aria-live="polite"></ol>
+      <button type="button" id="go-home" class="btn red home" data-leave aria-label="Torna alla home"><i></i><span>Torna alla home</span></button>
       <button type="button" id="open-menu" class="btn orange">Menu</button>
     </aside>
     <section id="felt">
+      <div id="ring" aria-hidden="true"></div>
       <ul id="opponents"></ul>
       <div id="table">
-        <i id="dir" role="img"></i>
         <button type="button" id="deck" class="card" aria-label="Pesca una carta"></button>
         <div id="piles"></div>
         <div id="mini" hidden></div>
       </div>
-      <p id="turn" role="status"></p>
+      <div id="turn">
+        <p><span id="turn-text" role="status"></span><b id="time" role="timer"></b></p>
+        <div id="time-bar"><i></i></div>
+      </div>
+      <i id="token" aria-hidden="true"></i>
     </section>
     <section id="mine">
       <div id="hand" role="group" aria-label="Le tue carte"></div>
@@ -123,7 +132,14 @@
       <button type="button" id="to-lobby" class="btn orange">Cambia versione</button>
     </div>
     <p id="end-wait">Chi ha creato la stanza può iniziare un'altra partita.</p>
-    <button type="button" class="link" data-leave>Esci dalla stanza</button>
+    <button type="button" class="btn red home" data-leave><i></i>Torna alla home</button>
+  </dialog>
+
+  <dialog id="quit" class="panel">
+    <h2>Tornare alla home?</h2>
+    <p id="quit-text"></p>
+    <button type="button" id="quit-yes" class="btn red home"><i></i>Torna alla home</button>
+    <button type="button" class="btn blue" data-close>Resto qui</button>
   </dialog>
 
   <dialog id="menu" class="panel">
@@ -133,9 +149,10 @@
       <button type="button" data-toggle="fx" class="btn dark"></button>
       <button type="button" data-toggle="music" class="btn dark"></button>
     </div>
+    <button type="button" id="motion" class="btn dark"></button>
     <button type="button" id="crt" class="btn dark"></button>
     <button type="button" id="open-rules" class="btn orange">Regole</button>
-    <button type="button" class="btn red" data-leave>Esci dalla stanza</button>
+    <button type="button" class="btn red home" data-leave><i></i>Torna alla home</button>
     <button type="button" class="btn blue" data-close>Torna al gioco</button>
   </dialog>
 
@@ -148,6 +165,7 @@
     <dl id="rules-cards"></dl>
     <h3>Come si gioca</h3>
     <p id="rules-base">Al tuo turno gioca una carta con lo stesso colore, numero o simbolo di quella sul tavolo, altrimenti pesca. I jolly vanno su tutto. Vince chi resta senza carte.</p>
+    <p id="rules-time"></p>
     <p><b>ULTIMA!</b> Quando resti con una carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e peschi 2 carte.</p>
     <p><b>Per giocare una carta</b> trascinala o lanciala sul mazzo di scarto. Oppure toccala: parte subito.</p>
     <p><b>Per sapere cosa fa</b> passaci sopra con il mouse. Sul telefono tienila premuta senza muoverla.</p>
@@ -160,7 +178,7 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script src="vendor/peerjs.min.js?v=2c0a3db6"></script>
-  <script type="module" src="js/main.js?v=2c0a3db6"></script>
+  <script src="vendor/peerjs.min.js?v=fa263261"></script>
+  <script type="module" src="js/main.js?v=fa263261"></script>
 </body>
 </html>

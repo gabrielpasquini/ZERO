@@ -17,7 +17,7 @@ export function draggable(slot, handlers) {
     const drag = (current = {
       slot, id: e.pointerId, moved: false, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
       // Il centro della carta scivola sotto il dito.
-      cx: r.x + r.width / 2, cy: r.y + r.height / 2, angle: 0, trail: [[e.timeStamp, e.clientX, e.clientY]],
+      cx: r.x + r.width / 2, cy: r.y + r.height / 2, angle: 0, home: measure(slot), trail: [[e.timeStamp, e.clientX, e.clientY]],
     });
 
     const timer = e.pointerType !== 'mouse' && setTimeout(() => {
@@ -39,7 +39,6 @@ export function draggable(slot, handlers) {
         handlers.start(slot);
         requestAnimationFrame(follow);
       }
-      if (drag.moved) handlers.move(slot, drag.x, drag.y);
     };
     const follow = () => {
       if (current !== drag || !slot.isConnected) return;
@@ -48,7 +47,8 @@ export function draggable(slot, handlers) {
       drag.cx += dx * k;
       drag.cy += (drag.y - drag.cy) * k;
       drag.angle += (clamp(dx * 0.35, 28) - drag.angle) * 0.25;
-      place(slot, drag.cx, drag.cy, drag.angle);
+      place(slot, drag.home, drag.cx, drag.cy, drag.angle);
+      handlers.move(slot, drag.x, drag.y);
       requestAnimationFrame(follow);
     };
     const end = (ev) => {
@@ -72,17 +72,21 @@ export function draggable(slot, handlers) {
   slot.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+// Misure prese una volta sola, all'inizio del trascinamento.
+function measure(slot) {
+  const r = slot.parentElement.getBoundingClientRect();
+  return { x: r.x + slot.offsetWidth / 2, y: r.bottom - slot.offsetHeight / 2 };
+}
+
 // Mette il centro della carta in un punto dello schermo.
-export function place(slot, x, y, angle = 0) {
-  const home = slot.parentElement.getBoundingClientRect();
-  const w = slot.offsetWidth, h = slot.offsetHeight;
-  slot.style.transform = `translate(${x - home.x - w / 2}px, ${y - home.bottom + h / 2}px) rotate(${angle}deg)`;
+function place(slot, home, x, y, angle) {
+  slot.style.transform = `translate(${x - home.x}px, ${y - home.y}px) rotate(${angle}deg)`;
 }
 
 // Quale bersaglio riceve la carta: quello sotto il dito, o quello verso cui è stata lanciata.
-export function targetOf(targets, { x, y, vx = 0, vy = 0 }) {
+// targets: rettangoli.
+export function targetOf(rects, { x, y, vx = 0, vy = 0 }) {
   const near = (r, px, py, pad) => px > r.left - pad && px < r.right + pad && py > r.top - pad && py < r.bottom + pad;
-  const rects = targets.map((t) => t.getBoundingClientRect());
   const under = rects.findIndex((r) => near(r, x, y, 34));
   if (under >= 0) return under;
   const speed = Math.hypot(vx, vy);

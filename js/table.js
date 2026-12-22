@@ -1,10 +1,10 @@
 // Il tavolo di gioco: disegna lo stato ricevuto e anima ciò che è successo. Non conosce le regole.
 import { CARD_NAMES, DARES, EDITIONS, WHEEL, WHEEL_TEXT } from './editions.js';
 import { animate, burst, calm, confetti, mood, pop, popup, shake, wait } from './fx.js';
-import { arrowImage, backImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage } from './sprites.js';
+import { arrowImage, backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
 import { sound } from './sound.js';
-import { draggable, dragging, place, targetOf } from './drag.js';
-import { $, cancelChoice, cardEl, cardName, choose, closeDialog, el, explain, hideTip, openDialog, playerList, show, showTip } from './ui.js';
+import { draggable, dragging, targetOf } from './drag.js';
+import { $, cancelChoice, cardEl, cardName, choose, closeDialog, el, explain, hideTip, openDialog, playerList, refreshTip, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
 const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
@@ -19,6 +19,9 @@ let pilePick = null;
 let enterFrom = null; // da dove arrivano le nuove carte in mano
 let manual = false; // il giocatore ha riordinato la mano
 let order = []; // ordine della mano scelto trascinando
+let turnRoom = 0;
+let ringKey = ''; // ultima disposizione del cerchio
+let seatsKey = ''; // ultimo contenuto dei posti
 let api = null; // funzioni di main.js
 
 export function resetGame() {
@@ -28,8 +31,10 @@ export function resetGame() {
   queue = [];
   cancelChoice();
   hideTip();
+  setClock(null);
   $('wheel').hidden = true;
-  for (const id of ['hand', 'opponents', 'piles', 'log']) $(id).replaceChildren();
+  ringKey = seatsKey = '';
+  for (const id of ['hand', 'opponents', 'piles', 'log', 'ring']) $(id).replaceChildren();
 }
 
 export function renderGame(state, ctx) {
@@ -50,6 +55,7 @@ async function run() {
       queue = rest;
     }
     show('game');
+    if (fresh) prepare(v.edition);
     // Se siamo rimasti indietro si salta alle ultime mosse.
     const live = !fresh && v.seq === shown.seq + 1 && queue.length < 3 && !document.hidden;
     const names = nameOf(state);
@@ -62,6 +68,19 @@ async function run() {
     if (!$('game').hidden) draw(state, ctx, fresh, names);
   }
   running = false;
+}
+
+// Disegna le carte della versione nei momenti liberi, così durante il gioco sono già pronte.
+function prepare(edition) {
+  const e = EDITIONS[edition];
+  const todo = [...e.deck(), ...(e.dark?.() ?? [])];
+  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(() => fn({ timeRemaining: () => 4 }), 60));
+  const step = (time) => {
+    do cardImage(todo.pop());
+    while (todo.length && time.timeRemaining() > 6);
+    if (todo.length) idle(step);
+  };
+  idle(step);
 }
 
 const nameOf = ({ room, game }) => {
@@ -405,6 +424,7 @@ function draw(state, ctx, fresh, name) {
   const e = EDITIONS[v.edition];
   const mine = v.turn === v.seat && !v.winners && !v.ask;
   $('game').classList.toggle('triple', !!v.lit);
+  $('game').classList.toggle('crowd', v.players.length > 7);
 
   // Pannello
   const [title, like] = $('banner').children;
@@ -425,10 +445,6 @@ function draw(state, ctx, fresh, name) {
   mood(plain ? (v.side ? 'v' : 'w') : color);
 
   // Tavolo
-  $('dir').style.backgroundImage = arrowImage();
-  $('dir').hidden = v.players.length < 3;
-  $('dir').classList.toggle('left', v.dir < 0);
-  $('dir').setAttribute('aria-label', `Si gioca verso ${v.dir > 0 ? 'destra' : 'sinistra'}`);
   const deck = $('deck');
   if (v.deckBack) deck.style.backgroundImage = cardEl(v.deckBack).style.backgroundImage;
   else deck.style.backgroundImage = backImage();
@@ -445,11 +461,14 @@ function draw(state, ctx, fresh, name) {
   const label = v.winners ? '' : v.seat < 0 ? 'Entri alla prossima partita' : v.players[v.seat].out && !v.rules.teams ? 'Sei fuori: guarda come va a finire'
     : asked ? 'Scegli!' : v.ask ? `${v.ask.waiting.length === 1 ? name(v.ask.waiting[0]) : 'Gli altri'} ${v.ask.waiting.length === 1 ? 'sta' : 'stanno'} scegliendo…`
     : mine ? (v.canPass && !v.canDraw && v.drawn === null ? 'Puoi giocarne un\'altra!' : 'Tocca a te!') : `Tocca a ${name(v.turn)}`;
-  if (turn.textContent !== label) {
-    turn.textContent = label;
+  const words = $('turn-text');
+  if (words.textContent !== label) {
+    words.textContent = label;
+    turn.hidden = !label;
     pop(turn, 1.15);
     if (mine || asked) sound('turn');
   }
+  setClock(state.clock, mine || asked);
   const drawBtn = $('draw');
   const skipSecond = asked && v.ask.kind === 'second';
   drawBtn.hidden = !(v.canDraw || v.canPass || skipSecond);
@@ -471,6 +490,8 @@ function draw(state, ctx, fresh, name) {
     pilePick?.(null);
     if (!asked) cancelChoice();
   }
+  fitRing(v);
+  refreshTip();
   if ($('menu').open) playerList($('menu-players'), state, ctx);
 
   if (room.phase === 'end' && v.winners) {
@@ -489,6 +510,41 @@ function draw(state, ctx, fresh, name) {
     animate($('game'), [{ transform: 'perspective(900px) rotateY(-90deg)' }, { transform: 'perspective(900px) rotateY(0)' }], { duration: 300, easing: 'ease-out' });
   }
   shown = v;
+}
+
+// ---------- Il tempo ----------
+
+let clock = null; // { end, total, mine, shown }
+let clockTimer;
+
+function setClock(c, mine) {
+  clearInterval(clockTimer);
+  clock = c && { ...c, mine };
+  $('time').hidden = $('time-bar').hidden = !c;
+  $('turn').classList.remove('hurry');
+  if (!c) return;
+  tickClock();
+  clockTimer = setInterval(tickClock, 250);
+}
+
+function tickClock() {
+  const left = Math.max(0, Math.min(clock.total, clock.end - performance.now()));
+  const s = Math.ceil(left / 1000);
+  // Tacche intere, come tutto il resto: 20 per l'intero tempo.
+  const notches = Math.ceil((left / clock.total) * 20);
+  if (notches !== clock.notches) {
+    clock.notches = notches;
+    const bar = $('time-bar').firstElementChild;
+    bar.style.transform = `scaleX(${notches / 20})`;
+    bar.className = notches > 10 ? '' : notches > 5 ? 'warm' : 'hot';
+  }
+  if (s === clock.s) return;
+  clock.s = s;
+  $('time').textContent = s;
+  const hurry = s <= 5;
+  $('turn').classList.toggle('hurry', hurry);
+  if (hurry && s > 0 && clock.mine) sound('tick');
+  if (!left) clearInterval(clockTimer);
 }
 
 function drawPiles(v) {
@@ -520,10 +576,154 @@ function drawPiles(v) {
   if (v.mini) mini.replaceChildren(cardEl(v.mini.top), el('span', '', `Mucchio: ${v.mini.n}`));
 }
 
+// ---------- Il cerchio ----------
+
+// Ellisse un po' squadrata, che sfrutta meglio gli angoli dello schermo. k: 0 = io, in basso; poi in senso orario.
+function onRing(k, n, rx, ry) {
+  const a = Math.PI / 2 + (k * Math.PI * 2) / n;
+  const bend = (x) => Math.sign(x) * Math.abs(x) ** 0.75;
+  return { x: rx * bend(Math.cos(a)), y: ry * bend(Math.sin(a)) };
+}
+
+// Frecce accese e segnaposto si muovono a scatti poche volte al secondo: niente animazioni CSS sempre attive.
+let beatTimer;
+let beats = 0;
+function beat() {
+  if ($('game').hidden) {
+    clearInterval(beatTimer);
+    beatTimer = undefined;
+    return;
+  }
+  if (document.hidden || calm()) return;
+  beats++;
+  const lit = [...$('ring').querySelectorAll('.lit')];
+  for (const e of lit) e.classList.toggle('off', lit.length > 1 ? beats % lit.length !== e.step : beats % 4 > 2);
+  $('token').classList.toggle('up', beats % 4 > 1);
+}
+
+// Mette i giocatori attorno al mazzo, nell'ordine in cui giocano, e tra loro le frecce del giro.
+export function fitRing(v = shown) {
+  const felt = $('felt');
+  if (!v || !felt.clientWidth) return;
+  const seats = [...$('opponents').children];
+  const sizes = seats.map((e) => [e.offsetWidth, e.offsetHeight]);
+  const turn = $('turn');
+  const W = felt.clientWidth, H = felt.clientHeight;
+  const table = [$('table').offsetWidth, $('table').offsetHeight];
+  const me = [turn.offsetWidth, turn.offsetHeight];
+  const key = JSON.stringify([W, H, table, me, sizes, v.seat, v.turn, v.dir, v.ask?.waiting, !!v.winners]);
+  if (key === ringKey) return;
+  ringKey = key;
+
+  // Coordinate dal centro del tavolo, che sta un po' più su per lasciare posto alla scritta del turno.
+  turnRoom = Math.max(turnRoom, me[1]); // con e senza barra del tempo il cerchio non deve saltare
+  let cy = (H - turnRoom) / 2;
+  const watching = v.seat < 0;
+  const n = v.players.length;
+  const slotAt = (seat) => (watching ? seat + 0.5 : (seat - v.seat + n) % n);
+  const wide = Math.max(0, ...sizes.map((s) => s[0])), tall = Math.max(0, ...sizes.map((s) => s[1]));
+  const ry = cy - tall / 2 - 12;
+  const rx = Math.min(W / 2 - wide / 2, Math.max(ry * 1.5, table[0] / 2 + wide));
+  let boxes = seats.map((e, i) => ({ ...onRing(slotAt(Number(e.dataset.seat)), n, rx, ry), w: sizes[i][0] + 6, h: sizes[i][1] + 6 }));
+  const fixed = [
+    { x: 0, y: 0, w: table[0] + 10, h: table[1] + 10 },
+    { x: 0, y: H - me[1] / 2 - cy, w: me[0] + 10, h: me[1] + 6 },
+  ];
+  const overlap = (a, b) => [(a.w + b.w) / 2 - Math.abs(a.x - b.x), (a.h + b.h) / 2 - Math.abs(a.y - b.y)];
+  // Chi si sovrappone si sposta di quel tanto che basta, restando nel riquadro.
+  let moved = true;
+  for (let round = 0; round < 40 && moved; round++) {
+    moved = false;
+    boxes.forEach((a, i) => {
+      for (const b of [...boxes.slice(i + 1), ...fixed]) {
+        const [ox, oy] = overlap(a, b);
+        if (ox <= 0.5 || oy <= 0.5) continue;
+        moved = true;
+        // Di lato solo se c'è posto prima del bordo.
+        const side = !fixed.includes(b) || Math.abs(b.x) + b.w / 2 + a.w <= W / 2;
+        const axis = ox < oy && side ? 'x' : 'y';
+        const push = Math.min(ox, oy) * (Math.sign(a[axis] - b[axis]) || -1);
+        if (fixed.includes(b)) a[axis] += push;
+        else {
+          a[axis] += push / 2;
+          b[axis] -= push / 2;
+        }
+      }
+    });
+    for (const a of boxes) {
+      a.x = Math.max(a.w / 2 - W / 2, Math.min(W / 2 - a.w / 2, a.x));
+      a.y = Math.max(a.h / 2 - cy, Math.min(H - cy - a.h / 2, a.y));
+    }
+  }
+  if (moved && seats.length > 1) {
+    // Troppo poco spazio per un cerchio: colonna a sinistra, fila in alto, colonna a destra.
+    const m = seats.length, w = wide + 6, h = tall + 6;
+    const inRow = Math.max(1, Math.floor((W - 2 * w) / w));
+    const col = Math.min(Math.floor((m - 1) / 2), Math.max(Math.ceil((m - inRow) / 2), Math.floor(m / 3)));
+    const row = m - 2 * col;
+    const room = H - turnRoom;
+    const step = Math.min(h, room / Math.max(col, 1));
+    cy = Math.min(room - table[1] / 2, h + (room - h) / 2 + 2);
+    const low = (room + step * col) / 2 - step / 2;
+    boxes = seats.map((e, i) => {
+      const side = i < col ? -1 : i >= col + row ? 1 : 0;
+      const up = i < col ? i : m - 1 - i;
+      return { x: side ? side * (W / 2 - sizes[i][0] / 2) : (i - col - (row - 1) / 2) * w, y: (side ? low - up * step : h / 2) - cy, w, h: side ? step : h };
+    });
+    fixed[1].y = H - me[1] / 2 - cy;
+  }
+  seats.forEach((e, i) => {
+    const [w, h] = sizes[i];
+    e.style.transform = `translate(${Math.round(W / 2 + boxes[i].x - w / 2)}px, ${Math.round(cy + boxes[i].y - h / 2)}px)`;
+  });
+  $('table').style.top = `${Math.round(cy)}px`;
+
+  // Frecce: quelle da chi gioca a chi viene dopo sono accese e scorrono.
+  const p = parseFloat(getComputedStyle(felt).getPropertyValue('--p')) || 2;
+  const size = 13 * p;
+  const per = n <= 3 ? 4 : n <= 5 ? 3 : n <= 7 ? 2 : 1;
+  const taken = [...boxes, ...fixed];
+  const from = slotAt(v.turn);
+  const arrows = [];
+  for (let gap = 0; gap < n; gap++) {
+    const start = gap + (watching ? 0.5 : 0);
+    const lit = !v.winners && (v.dir > 0 ? start === from : (start + 1 - from + n) % n === 0);
+    for (let i = 0; i < per; i++) {
+      const k = start + (i + 1) / (per + 1);
+      const spot = [...[0.8, 0.68, 0.92, 0.58].map((f) => [rx * f, ry * f]), [(table[0] + size) / 2 + 8, (table[1] + size) / 2 + 8]]
+        .map((r) => ({ ...onRing(k, n, ...r), w: size, h: size }))
+        .find((b) => !taken.some((o) => overlap(b, o).every((d) => d > 2)));
+      if (!spot) continue;
+      taken.push(spot);
+      const [a, b] = [onRing(k - 0.05, n, rx, ry), onRing(k + 0.05, n, rx, ry)];
+      const heading = Math.atan2((b.y - a.y) * v.dir, (b.x - a.x) * v.dir);
+      const e = el('i', lit ? 'lit' : '');
+      e.style.backgroundImage = arrowImage((Math.round(heading / (Math.PI / 8)) + 16) % 16, lit);
+      e.style.transform = `translate(${Math.round(W / 2 + spot.x - size / 2)}px, ${Math.round(cy + spot.y - size / 2)}px)`;
+      if (lit) e.step = v.dir > 0 ? i : per - 1 - i;
+      arrows.push(e);
+    }
+  }
+  $('ring').replaceChildren(...arrows);
+  beatTimer ??= setInterval(beat, 240);
+
+  // Il segnaposto scivola da un giocatore all'altro.
+  const token = $('token');
+  token.style.backgroundImage = tokenImage();
+  const at = v.winners || v.ask ? -1 : seats.findIndex((e) => Number(e.dataset.seat) === v.turn);
+  const spot = at >= 0 ? { x: boxes[at].x, y: boxes[at].y - boxes[at].h / 2 } : { x: 0, y: fixed[1].y - fixed[1].h / 2 };
+  token.hidden = !!v.winners || !!v.ask;
+  token.style.transform = `translate(${Math.round(W / 2 + spot.x - 7.5 * p)}px, ${Math.round(cy + spot.y - 8 * p)}px)`;
+}
+
 function drawOpponents({ room, game: v }, name, ctx) {
   const byId = new Map(room.players.map((p) => [p.id, p]));
   const n = v.players.length;
   const seats = Array.from({ length: v.seat < 0 ? n : n - 1 }, (_, i) => (Math.max(v.seat, -1) + 1 + i) % n);
+  // Si ricostruisce solo se è cambiato qualcosa.
+  const key = JSON.stringify([v.seat, v.turn, v.ask?.waiting, v.winners, v.players, room.players.map((p) => [p.name, p.on])]);
+  if (key === seatsKey) return;
+  seatsKey = key;
   $('opponents').classList.toggle('many', seats.length > 4);
   $('opponents').replaceChildren(
     ...seats.map((seat) => {
@@ -536,7 +736,7 @@ function drawOpponents({ room, game: v }, name, ctx) {
       li.classList.toggle('mate', !!v.rules.teams && v.seat >= 0 && (v.seat + 2) % 4 === seat);
 
       const fan = el('span', 'fan');
-      const k = Math.min(g.count, 12);
+      const k = Math.min(g.count, 8);
       for (let i = 0; i < k; i++) {
         const c = el('i');
         c.style.backgroundImage = miniImage(g.backs?.[i]);
@@ -579,7 +779,11 @@ function makeSlot(c) {
   b.dataset.id = c.id;
   const sway = el('span', 'sway');
   sway.style.animationDelay = `${-Math.random() * 4.5}s`;
-  sway.append(cardEl(c));
+  const card = cardEl(c);
+  card.style.setProperty('--face', cardImage(c));
+  card.style.setProperty('--dim', cardImage(c, true));
+  card.style.backgroundImage = '';
+  sway.append(card);
   b.append(sway);
   b.card = c;
   draggable(b, { tap, hold: read, release: unread, start: lift, move: aim, drop });
@@ -626,18 +830,20 @@ function letGo(b) {
 }
 export const letGoAll = () => $('hand').querySelectorAll('.held').forEach((b) => b !== dragging() && letGo(b));
 
+let pileRects = []; // misurati quando si alza una carta
 const pilesNow = () => (shown?.mini ? [$('mini')] : [...$('piles').children]);
 
 function lift(b) {
   b.classList.remove('reading');
   hideTip();
+  pileRects = pilesNow().map(rectOf);
   document.body.classList.add('dragging');
   sound('draw');
   if (usable(b)) pilesNow().forEach((p) => p.classList.add('drop'));
 }
 
 function aim(b, x, y) {
-  const over = targetOf(pilesNow(), { x, y });
+  const over = targetOf(pileRects, { x, y });
   pilesNow().forEach((p, i) => p.classList.toggle('over', i === over));
 }
 
@@ -645,7 +851,7 @@ function drop(b, d) {
   document.body.classList.remove('dragging');
   pilesNow().forEach((p) => p.classList.remove('drop', 'over'));
   if (!b.isConnected) return; // scartata nel frattempo da un'altra carta
-  const at = d.cancelled ? -1 : targetOf(pilesNow(), d);
+  const at = d.cancelled ? -1 : targetOf(pilesNow().map(rectOf), d);
   if (at < 0) {
     reorder(b, d);
     return letGo(b);
@@ -779,7 +985,7 @@ async function ask(v, ctx, name) {
   askShown = key;
   let value;
   if (q.kind === 'card' || q.kind === 'second') {
-    $('turn').textContent = q.kind === 'card' ? 'Scegli una carta per il compagno' : 'Aggiungi una carta dello stesso colore?';
+    $('turn-text').textContent = q.kind === 'card' ? 'Scegli una carta per il compagno' : 'Aggiungi una carta dello stesso colore?';
     return;
   }
   if (q.kind === 'color' || q.kind === 'target') {
@@ -798,7 +1004,7 @@ async function ask(v, ctx, name) {
 export function pickPile(piles) {
   if (piles.length === 1) return Promise.resolve(piles[0]);
   pilePick?.(null);
-  $('turn').textContent = 'Su quale pila?';
+  $('turn-text').textContent = 'Su quale pila?';
   const all = [...$('piles').children];
   all.forEach((p, i) => p.classList.toggle('pick', piles.includes(i)));
   return new Promise((resolve) => {

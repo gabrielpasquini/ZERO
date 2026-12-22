@@ -1,8 +1,8 @@
 import { cleanCode, CODE_LENGTH, joinRoom, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
-import { calm } from './fx.js';
+import { calm, isLite, setLite } from './fx.js';
 import { isOn, sound, toggle } from './sound.js';
-import { colorOptions, fitHand, letGoAll, pickPile, playerOptions, renderGame, resetGame } from './table.js';
+import { colorOptions, fitHand, fitRing, letGoAll, pickPile, playerOptions, renderGame, resetGame } from './table.js';
 import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
 
 const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
@@ -63,6 +63,9 @@ const ctx = {
 
 function render(next) {
   if (next.game?.seq !== state?.game?.seq) sentAt = -1;
+  // Il tempo rimasto si conta da quando arriva il messaggio: gli orologi dei dispositivi non coincidono.
+  if (next.clock) next.clock.end = performance.now() + next.clock.left;
+  if (next.late !== undefined && next.late === next.game?.seat) toast('Tempo scaduto!');
   state = next;
   if (state.game) renderGame(state, ctx);
   else {
@@ -191,6 +194,18 @@ function onNotice(msg) {
   toast(msg.text);
 }
 
+// Chiede conferma quando uscire rovinerebbe qualcosa.
+function askLeave() {
+  const others = state?.room.players.some((p) => !p.bot && p.on && p.id !== state.you);
+  const playing = state?.room.phase === 'game' && state.game?.seat >= 0;
+  if (!playing && !(session?.isHost && others)) return leave();
+  $('quit-text').textContent = session.isHost
+    ? (others ? 'Hai creato tu la stanza: se esci si chiude per tutti.' : 'La partita in corso andrà persa.')
+    : 'La partita continua senza di te: al tuo posto gioca il computer.';
+  if ($('menu').open) $('menu').close();
+  openDialog('quit');
+}
+
 function leave() {
   session?.leave();
   goHome();
@@ -275,12 +290,18 @@ const labels = () => {
     const what = b.dataset.toggle;
     b.textContent = `${what === 'fx' ? 'Suoni' : 'Musica'}: ${isOn(what) ? 'sì' : 'no'}`;
   }
+  $('motion').textContent = `Sfondo in movimento: ${isLite() ? 'no' : 'sì'}`;
   $('crt').textContent = `Effetto schermo: ${document.body.classList.contains('crt') ? 'sì' : 'no'}`;
 };
 document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
   toggle(b.dataset.toggle);
   labels();
 }));
+on('motion', () => {
+  setLite(!isLite(), true);
+  localStorage.setItem('zero-moto', isLite() ? '0' : '1');
+  labels();
+});
 on('crt', () => {
   localStorage.setItem('zero-crt', document.body.classList.toggle('crt') ? '1' : '0');
   labels();
@@ -288,6 +309,7 @@ on('crt', () => {
 on('open-menu', () => {
   $('menu-code').textContent = state.room.code;
   playerList($('menu-players'), state, ctx);
+  labels();
   openDialog('menu');
 });
 on('to-edition', () => document.querySelector('.choose').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }));
@@ -298,15 +320,19 @@ on('open-rules', () => {
 });
 document.addEventListener('click', (e) => e.target.closest('.btn, .edition') && sound('click'));
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
-document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', leave));
+document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', askLeave));
+on('quit-yes', leave);
 // La classifica finale resta aperta finché non si decide cosa fare.
 $('end').addEventListener('cancel', (e) => e.preventDefault());
 addEventListener('resize', () => {
   fitPixels();
   fitHand();
+  fitRing();
 });
 
-document.body.classList.toggle('crt', localStorage.getItem('zero-crt') !== '0');
+// Le righe da vecchio schermo coprono tutta la pagina: sui telefoni si accendono solo su richiesta.
+document.body.classList.toggle('crt', (localStorage.getItem('zero-crt') ?? (matchMedia('(pointer: coarse)').matches ? '0' : '1')) === '1');
+if (localStorage.getItem('zero-moto')) setLite(localStorage.getItem('zero-moto') === '0', true);
 initUi();
 labels();
 $('name').value = localStorage.getItem('zero-nome') ?? '';

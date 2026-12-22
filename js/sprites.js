@@ -328,7 +328,18 @@ const cached = (key, draw) => {
 };
 
 const cardKey = (c) => [c.color, c.value, c.mark, c.alt?.color, c.alt?.value, c.night].join();
-export const cardImage = (card) => cached(cardKey(card), () => enlarge(drawCard(card)));
+// dim: versione scurita per le carte non giocabili (un filtro CSS su ogni carta peserebbe sul telefono).
+export const cardImage = (card, dim = false) =>
+  cached(cardKey(card) + (dim ? 'dim' : ''), () => {
+    const c = drawCard(card);
+    if (dim) {
+      const ctx = c.getContext('2d');
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(0, 0, c.width, c.height);
+    }
+    return enlarge(c);
+  });
 export const backImage = () => cached('back', () => enlarge(drawBack()));
 
 // Carta in miniatura, per le mani degli altri: dorso o faccia.
@@ -395,10 +406,36 @@ export const markImage = (name) =>
     return c;
   });
 
-export const arrowImage = () =>
-  cached('arrow', () => {
-    const [c, ctx] = canvas(17, 11);
-    outlined(ctx, parse('........##.....|........####...|.############..|.#############.|.############..|........####...|........##.....'), 1, 1, CREAM);
+// Freccia del giro in 16 direzioni, disegnata pixel per pixel invece che ruotata. turn: 0 = destra, 4 = giù.
+export const arrowImage = (turn, lit) =>
+  cached(`arrow${turn}${lit}`, () => {
+    const [c, ctx] = canvas(13, 13);
+    const a = (turn * Math.PI) / 8, cos = Math.cos(a), sin = Math.sin(a);
+    const inside = (x, y) => {
+      const u = x * cos + y * sin, w = Math.abs(y * cos - x * sin);
+      return u > -0.6 ? w < 5.2 - u : u > -5 && w < 1.6;
+    };
+    const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
+      if (!near.some(([dx, dy]) => inside(x + dx, y + dy))) continue;
+      ctx.fillStyle = !inside(x, y) ? INK : lit ? '#fccb52' : '#8fa3a6';
+      ctx.fillRect(x + 6, y + 6, 1, 1);
+    }
+    return c;
+  });
+
+export const homeImage = () =>
+  cached('home', () => {
+    const [c, ctx] = canvas(13, 12);
+    outlined(ctx, parse('.....#.....|....###....|...#####...|..#######..|.#########.|###########|..#######..|..###.###..|..##...##..|..##...##..'), 1, 1, CREAM);
+    return c;
+  });
+
+// Segnaposto che indica chi sta giocando.
+export const tokenImage = () =>
+  cached('token', () => {
+    const [c, ctx] = canvas(15, 11);
+    outlined(ctx, parse('#############|#############|.###########.|..#########..|...#######...|....#####....|.....###.....|......#......'), 1, 1, '#fccb52');
     return c;
   });
 

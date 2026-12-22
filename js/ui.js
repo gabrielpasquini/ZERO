@@ -1,7 +1,8 @@
 // Schermate fuori dalla partita, finestre e pezzi comuni dell'interfaccia.
 import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
+import { TIMES } from './room.js';
 import { mood, startBackground, startParticles } from './fx.js';
-import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage } from './sprites.js';
+import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage } from './sprites.js';
 import { MAX_PLAYERS } from './engine.js';
 import qrcode from '../vendor/qrcode.mjs';
 
@@ -61,6 +62,7 @@ const FRAMES = {
 };
 
 export function initUi() {
+  document.documentElement.style.setProperty('--home', homeImage());
   fitPixels();
   for (const [name, args] of Object.entries(FRAMES)) document.documentElement.style.setProperty(`--f-${name}`, frameImage(...args));
   startBackground($('bg'));
@@ -120,6 +122,8 @@ export function showRules(edition, rules, onlyCards = false) {
   const extra = e.options.filter((o) => OPTIONS[o] && rules?.[o]).map((o) => [OPTIONS[o], OPTION_TEXT[o]]);
   $('rules-extra').hidden = !extra.length;
   $('rules-extra').lastElementChild.replaceChildren(...howList(extra));
+  $('rules-time').hidden = !rules?.time;
+  $('rules-time').replaceChildren(el('b', '', 'Il tempo. '), `Hai ${rules?.time} secondi per ogni mossa. Se scadono, peschi e il turno passa.`);
   $('rules-base').hidden = edition === 'classic' || edition === 'allwild';
   $('rules-cards').replaceChildren(...sampleCards(edition).flatMap((c) => {
     const dt = el('dt');
@@ -188,6 +192,14 @@ export function renderRoom(state, ctx) {
   $('host-tools').hidden = !ctx.isHost;
   $('add-bot').disabled = room.players.length >= MAX_PLAYERS;
   $('start').disabled = !!room.problem;
+  $('times').lastElementChild.replaceChildren(...TIMES.map((s) => {
+    const b = el('button', 'btn dark', s ? `${s}s` : 'Libero');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', room.opts.time === s);
+    b.disabled = !ctx.isHost;
+    b.addEventListener('click', () => ctx.setOptions({ time: s }));
+    return b;
+  }));
   $('room-wait').textContent = room.problem ?? (ctx.isHost ? '' : 'Aspetta che chi ha creato la stanza inizi la partita.');
 }
 
@@ -255,7 +267,7 @@ function renderEditions(opts, ctx) {
 
 // ---------- Suggerimenti ----------
 
-let tipFor;
+let tipFor, tipSays;
 export function showTip(target, { title, text }) {
   if (!text && !title) return;
   const tip = $('tip');
@@ -264,11 +276,22 @@ export function showTip(target, { title, text }) {
   tip.children[1].hidden = !text;
   tip.hidden = false;
   const r = target.getBoundingClientRect();
-  const x = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.x + r.width / 2 - tip.offsetWidth / 2));
+  let x = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.x + r.width / 2 - tip.offsetWidth / 2));
+  // In partita non copre il tempo che resta, se c'è posto di fianco.
+  const turn = $('turn').getBoundingClientRect();
+  const W = tip.offsetWidth;
+  if (turn.width && x < turn.right + 8 && x + W > turn.left - 8 && target.closest('#hand')) {
+    const right = turn.right + 10, left = turn.left - W - 10;
+    const best = r.x + r.width / 2 > turn.x + turn.width / 2 ? [right, left] : [left, right];
+    x = best.find((v) => v >= 8 && v + W <= innerWidth - 8) ?? x;
+  }
   const above = r.y - tip.offsetHeight - 24;
   tip.style.transform = `translate(${x}px, ${above > 8 ? above : r.bottom + 14}px)`;
   tipFor = target;
+  tipSays = { title, text };
 }
+// Rimette la spiegazione aperta al posto giusto quando il tavolo cambia.
+export const refreshTip = () => tipFor?.isConnected && showTip(tipFor, tipSays);
 export function hideTip(target) {
   if (target && tipFor !== target) return;
   $('tip').hidden = true;
