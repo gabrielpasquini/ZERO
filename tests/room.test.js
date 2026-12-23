@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
-import { Room } from '../js/room.js';
+import { inherit, Room } from '../js/room.js';
 
 function table(time) {
   let last;
@@ -108,4 +108,43 @@ test('torneo: i punti si sommano, dopo l\'ultima partita ricomincia da capo', ()
   room.toLobby();
   assert.equal(room.cup, null);
   room.close();
+});
+
+test('se chi ospita esce la stanza passa a un altro, che la riapre com\'era', () => {
+  const sent = [];
+  const make = (extra) => new Room({ send: (c, m) => sent.push([c, structuredClone(m)]), drop() {}, onSave() {}, onLocal() {}, hostName: 'Io', ...extra });
+  const room = make();
+  assert.equal(room.handOver(), false);
+  const [c1, c2] = ['c1', 'c2'];
+  room.join(c1, { name: 'Uno' });
+  room.join(c2, { name: 'Due' });
+  room.start();
+  const backups = sent.filter(([, m]) => m.t === 'backup').slice(-2);
+  assert.deepEqual(backups.map(([c, m]) => [c, m.rank]), [[c1, 0], [c2, 1]]);
+  const hands = room.game.players.map((p) => p.hand.map((c) => c.id));
+  assert.equal(room.handOver(), true);
+  const [to, { save }] = sent.find(([, m]) => m.t === 'handover');
+  room.close();
+  assert.equal(to, c1);
+  const next = make({ saved: save });
+  assert.equal(next.host.name, 'Uno');
+  assert.deepEqual(next.game.players.map((p) => p.hand.map((c) => c.id)), hands);
+  assert.deepEqual(next.players.map((p) => [p.name, p.on, p.bot]), [['Io', true, true], ['Uno', true, false], ['Due', false, false]]);
+  next.join(c2, { name: 'Due', token: save.players[2].token, takeover: true });
+  assert.equal(next.players.length, 3);
+  assert.equal(next.players[2].on, true);
+  next.close();
+});
+
+test('se chi ospitava sparisce può rientrare al suo posto', () => {
+  let save;
+  const room = new Room({ send: (_, m) => m.t === 'backup' && (save = structuredClone(m.save)), drop() {}, onSave() {}, onLocal() {}, hostName: 'Io' });
+  room.join('c1', { name: 'Uno' });
+  room.start();
+  room.close();
+  const next = new Room({ send() {}, drop() {}, onSave() {}, onLocal() {}, saved: inherit(save, save.players[1].id) });
+  assert.deepEqual(next.players.map((p) => [!!p.host, p.on]), [[false, false], [true, true]]);
+  next.join('c2', { name: 'Io', token: save.players[0].token });
+  assert.deepEqual([next.players.length, next.players[0].on], [2, true]);
+  next.close();
 });

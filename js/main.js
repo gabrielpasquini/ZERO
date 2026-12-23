@@ -1,5 +1,5 @@
 import { cleanCode, CODE_LENGTH, joinRoom, loadPeer, openRoom } from './net.js';
-import { cleanName, Room } from './room.js';
+import { cleanName, inherit, Room } from './room.js';
 import { calm, isLite, setLite } from './fx.js';
 import { follow, look } from './profile.js';
 import { setBigSuits } from './sprites.js';
@@ -9,6 +9,7 @@ import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initSa
 
 const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
 const TOKEN_KEY = 'zero-posto-'; // posto occupato in una stanza altrui
+const HEIR_WAIT = [6000, 20000]; // quanto aspettano gli eredi che chi ospitava torni, prima di prenderne il posto
 
 let session = null; // { isHost, act, leave }
 let state = null; // ultimo stato ricevuto
@@ -107,20 +108,30 @@ function goHome(problem) {
 
 // ---------- Ospitare ----------
 
-async function host(saved) {
+// taken: la stanza era di un altro e la riapriamo noi.
+async function host(saved, taken = false) {
   let cancelled = false;
   let net;
   const mine = { isHost: true, act: () => {}, leave: () => { cancelled = true; } };
   session = mine;
-  busy(saved ? 'Riapro la stanza…' : 'Creo la stanza…');
+  busy(taken ? 'Ora la stanza passa a te…' : saved ? 'Riapro la stanza…' : 'Creo la stanza…');
   let room;
   try {
     net = await openRoom({
       resume: saved?.code,
       onMessage: (conn, msg) => room?.onMessage(conn, msg),
       onLeave: (conn) => room?.onLeave(conn),
+      // Eravamo spariti e la stanza la ospita già un altro: si rientra da ospiti.
+      onDeposed() {
+        if (session !== mine || !room) return;
+        const save = room.snapshot();
+        room.close();
+        net.close({ t: 'moving' });
+        returnAsGuest(save);
+      },
     });
   } catch (err) {
+    if (!cancelled && saved && err.type === 'unavailable-id') return returnAsGuest(saved);
     if (!cancelled) {
       sessionStorage.removeItem(HOST_KEY);
       goHome(err.type);
@@ -138,13 +149,15 @@ async function host(saved) {
     onSave: (data) => sessionStorage.setItem(HOST_KEY, JSON.stringify(data)),
   });
   room.code = net.code;
+  localStorage.setItem(TOKEN_KEY + net.code, room.host.token); // per ritrovare il posto se la stanza passa a un altro
   mine.room = room;
   mine.act = (a) => room.act(room.host, a);
   mine.say = (k) => room.say(room.host, k);
   mine.look = (l) => room.setLook(room.host, l);
   mine.leave = () => {
+    const moving = room.handOver();
     room.close();
-    net.close();
+    net.close(moving ? { t: 'moving' } : undefined);
     sessionStorage.removeItem(HOST_KEY);
   };
   busy(null);
@@ -154,7 +167,16 @@ async function host(saved) {
 
 // ---------- Entrare ----------
 
-function join(code) {
+// Chi ospitava torna nella propria stanza, ora ospitata da un altro. save serve se anche quello sparisce.
+function returnAsGuest(save) {
+  sessionStorage.removeItem(HOST_KEY);
+  sessionStorage.setItem(TOKEN_KEY + save.code, save.players.find((p) => p.host).token);
+  join(save.code, { rank: 0, save });
+}
+
+// backup: copia della stanza, se siamo tra quelli che possono riaprirla.
+function join(code, backup = null) {
+  const patient = !!backup;
   const key = TOKEN_KEY + code;
   // sessionStorage: questo tab era già seduto. localStorage: forse era un tab chiuso.
   let token = sessionStorage.getItem(key) ?? localStorage.getItem(key);
@@ -168,14 +190,37 @@ function join(code) {
   };
   session = mine;
   history.replaceState(null, '', '#' + code);
+  let moving = false;
+  const takeOver = (save) => {
+    sessionStorage.removeItem(key);
+    host(save, true);
+  };
   const link = joinRoom(code, {
+    patient,
+    onGone(ms) {
+      if (session !== mine || !backup || ms < HEIR_WAIT[backup.rank]) return false;
+      const me = backup.save.players.find((p) => p.token === (token ?? sessionStorage.getItem(key)));
+      if (!me) return false;
+      setTimeout(() => takeOver(inherit(backup.save, me.id)));
+      return true;
+    },
     hello: () => ({ name: $('name').value, token, takeover, look: look() }),
     onMessage(msg) {
       if (session !== mine) return;
       if (msg.t === 'state') {
+        if (moving) toast('La partita continua con un nuovo arbitro.');
+        moving = false;
+        if (!msg.room.heirs?.includes(msg.you)) backup = null;
         busy(null);
         render(msg);
+      } else if (msg.t === 'backup') backup = msg;
+      else if (msg.t === 'moving') moving = true;
+      else if (msg.t === 'handover') {
+        link.drop();
+        takeOver(msg.save);
       } else if (msg.t === 'welcome') {
+        sentAt = -1; // una mossa partita mentre cadeva la linea è andata persa
+        letGoAll();
         token = msg.token;
         takeover = true;
         sessionStorage.setItem(key, token);
@@ -187,7 +232,7 @@ function join(code) {
       if (session !== mine) return;
       if (s.failed) end(s.failed);
       else if (s === 'connecting') busy(`Entro nella stanza ${code}…`);
-      else if (s === 'retrying') busy('Collegamento perso, riprovo…');
+      else if (s === 'retrying') busy(moving ? 'Chi ospitava è uscito: passo la stanza a un altro…' : 'Collegamento perso, riprovo…');
     },
   });
   mine.act = (a) => link.send({ t: 'act', a });
@@ -214,7 +259,7 @@ function askLeave() {
   const playing = state?.room.phase === 'game' && state.game?.seat >= 0;
   if (!playing && !(session?.isHost && others)) return leave();
   $('quit-text').textContent = session.isHost
-    ? (others ? 'Hai creato tu la stanza: se esci si chiude per tutti.' : 'La partita in corso andrà persa.')
+    ? (others ? `Gli altri continuano senza di te: la stanza passa a ${state.room.players.find((p) => p.id === state.room.heirs?.[0])?.name ?? 'un altro'}.` : 'La partita in corso andrà persa.')
     : 'La partita continua senza di te: al tuo posto gioca il computer.';
   if ($('menu').open) $('menu').close();
   openDialog('quit');
@@ -319,6 +364,7 @@ on('blind', () => {
 
 const labels = () => {
   $('blind').textContent = `Simboli per daltonici: ${blind ? 'sì' : 'no'}`;
+  $('full').textContent = `Schermo intero: ${document.fullscreenElement ? 'sì' : 'no'}`;
   $('hear').textContent = `Reazioni degli altri: ${hearing ? 'sì' : 'no'}`;
   for (const b of document.querySelectorAll('[data-toggle]')) {
     const what = b.dataset.toggle;
@@ -351,6 +397,30 @@ document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('clic
   if (b.dataset.open === 'look') renderLook(lookChanged);
   openDialog(b.dataset.open);
 }));
+// App nella schermata Home. Su iPhone il browser non lo propone da solo: si spiega come fare.
+const isApp = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+const isApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installer = null;
+$('install').hidden = isApp || !isApple;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installer = e;
+  $('install').hidden = false;
+});
+addEventListener('appinstalled', () => {
+  installer = null;
+  $('install').hidden = true;
+});
+on('install', async () => {
+  if (!installer) return openDialog('install-how');
+  const ask = installer;
+  installer = null; // il browser lo lascia usare una volta sola
+  $('install').hidden = true;
+  await ask.prompt();
+});
+$('full').hidden = !document.fullscreenEnabled;
+on('full', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('Qui lo schermo intero non è disponibile.')));
+document.addEventListener('fullscreenchange', () => labels());
 const lookChanged = () => session?.look?.(look());
 on('to-edition', () => document.querySelector('.choose').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }));
 on('edition-rules', () => showRules(state.room.opts.edition, state.room.opts, true));

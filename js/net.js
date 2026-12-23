@@ -8,7 +8,7 @@ export const CODE_LENGTH = 4;
 const PING_EVERY = 3000;
 const DEAD_AFTER = 12000;
 const CONNECT_TIMEOUT = 12000;
-const GIVE_UP_AFTER = 60000;
+const GIVE_UP_AFTER = 100000; // il server libera il codice di chi è sparito dopo circa un minuto
 
 export function randomId(n = 20) {
   return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join('');
@@ -60,8 +60,9 @@ const openPeer = async (id) => {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Apre una stanza. Con `resume` riprende lo stesso codice dopo un ricaricamento della pagina.
-export async function openRoom({ resume, onMessage, onLeave }) {
+// Apre una stanza. Con `resume` riprende lo stesso codice, dopo un ricaricamento o al posto di chi è sparito.
+// Il codice può averlo un solo dispositivo per volta: lo garantisce il server. onDeposed: ora ce l'ha un altro.
+export async function openRoom({ resume, onMessage, onLeave, onDeposed }) {
   let peer, code;
   for (let attempt = 0; ; attempt++) {
     code = resume ?? randomCode();
@@ -70,8 +71,8 @@ export async function openRoom({ resume, onMessage, onLeave }) {
       break;
     } catch (err) {
       // Il server può tenere occupato il vecchio codice per qualche secondo.
-      if (err.type !== 'unavailable-id' || attempt >= 15) throw err;
-      if (resume) await wait(2000);
+      if (err.type !== 'unavailable-id' || attempt >= 4) throw err;
+      if (resume) await wait(1000);
     }
   }
 
@@ -94,7 +95,7 @@ export async function openRoom({ resume, onMessage, onLeave }) {
     conn.on('close', () => drop(conn));
     conn.on('error', () => drop(conn));
   });
-  peer.on('error', (err) => console.warn('PeerJS:', err.type));
+  peer.on('error', (err) => (err.type === 'unavailable-id' ? onDeposed?.() : console.warn('PeerJS:', err.type)));
   // Chi è già collegato resta collegato; serve solo a far entrare altri.
   peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000));
 
@@ -110,9 +111,10 @@ export async function openRoom({ resume, onMessage, onLeave }) {
     code,
     send: (conn, msg) => conns.has(conn) && conn.send(msg),
     drop,
-    close() {
+    // last: messaggio di saluto a chi è collegato.
+    close(last = { t: 'closed' }) {
       clearInterval(timer);
-      for (const conn of conns) conn.send({ t: 'closed' });
+      for (const conn of conns) conn.send(last);
       setTimeout(() => peer.destroy(), 300);
     },
   };
@@ -120,8 +122,10 @@ export async function openRoom({ resume, onMessage, onLeave }) {
 
 // Entra in una stanza e resta collegato, riprovando se la linea cade.
 // onStatus: 'connecting' | 'open' | 'retrying' | { failed: motivo }
-export function joinRoom(code, { hello, onMessage, onStatus }) {
-  let peer, conn, stopped = false, everOpen = false, lostAt = 0, lastSeen = 0, attempt = 0;
+// onGone(ms): nessuno risponde più a questo codice; se ritorna true si smette, perché la stanza la riapriamo noi.
+// patient: la stanza esiste di sicuro, quindi si insiste anche al primo ingresso.
+export function joinRoom(code, { hello, onMessage, onStatus, onGone, patient = false }) {
+  let peer, conn, stopped = false, everOpen = patient, lostAt = patient ? Date.now() : 0, lastSeen = 0, attempt = 0;
 
   const stop = () => {
     stopped = true;
@@ -173,6 +177,7 @@ export function joinRoom(code, { hello, onMessage, onStatus }) {
       if (!current()) return;
       if (!everOpen) return fail(err.type);
       peer?.destroy();
+      if (err.type === 'peer-unavailable' && onGone?.(Date.now() - lostAt)) return stop();
       if (Date.now() - lostAt > GIVE_UP_AFTER) return fail('lost');
       await wait(2000);
       if (current()) connect();
@@ -195,6 +200,7 @@ export function joinRoom(code, { hello, onMessage, onStatus }) {
   connect();
   return {
     send: (msg) => conn?.open && conn.send(msg),
+    drop: stop, // chiude senza salutare
     stop() {
       if (conn?.open) conn.send({ t: 'leave' });
       // Lascia partire il messaggio prima di chiudere.

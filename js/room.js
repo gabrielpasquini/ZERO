@@ -22,6 +22,11 @@ const cleanLook = ({ avatar, back } = {}) => ({
 
 export const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
 
+// Copia della stanza da riaprire su un altro dispositivo, con un nuovo padrone di casa.
+export function inherit(save, id) {
+  return { ...save, players: save.players.map((p) => (p.id === id ? { ...p, host: true, bot: false, on: true } : p.host ? { ...p, host: undefined, on: false } : p)) };
+}
+
 export class Room {
   // send(conn, msg) spedisce a un ospite; onLocal(msg) consegna al padrone di casa.
   constructor({ send, drop, onLocal, onSave, saved, hostName, look }) {
@@ -38,9 +43,11 @@ export class Room {
     this.players = saved?.players ?? [];
     this.conns = new Map(); // id giocatore -> connessione
     this.said = new Map(); // id giocatore -> ora dell'ultima reazione
-    if (saved) for (const p of this.players) p.on = p.bot || p.host;
+    if (saved) for (const p of this.players) p.on = !!(p.bot || p.host);
     else this.addPlayer(hostName, { host: true, ...cleanLook(look) });
     this.host = this.players.find((p) => p.host);
+    // Chi non rientra dopo un cambio di arbitro libera il posto.
+    if (saved && this.phase === 'lobby') setTimeout(() => this.players.filter((p) => !p.on).forEach((p) => this.phase === 'lobby' && this.remove(p)), 25000);
   }
 
   addPlayer(name, extra = {}) {
@@ -141,6 +148,29 @@ export class Room {
     if (this.phase === 'game' && this.seatOf(p) >= 0) Object.assign(p, { bot: true, on: true, gone: true, token: null });
     else this.players = this.players.filter((x) => x !== p);
     this.update();
+  }
+
+  // Chi può prendere il posto dell'arbitro: i primi due ospiti collegati, che ne tengono una copia.
+  get heirs() {
+    return this.players.filter((p) => !p.bot && !p.host && this.conns.has(p.id)).slice(0, 2);
+  }
+
+  snapshot() {
+    return { code: this.code, phase: this.phase, opts: this.opts, game: this.game, players: this.players, cup: this.cup, key: this.key };
+  }
+
+  // Il padrone di casa esce: la stanza passa al primo erede. Ritorna false se non c'è nessuno.
+  handOver() {
+    const [heir] = this.heirs;
+    if (!heir) return false;
+    const playing = this.phase === 'game' && this.seatOf(this.host) >= 0;
+    if (playing) Object.assign(this.host, { bot: true, gone: true, token: null });
+    else this.players = this.players.filter((p) => p !== this.host);
+    const save = inherit(this.snapshot(), heir.id);
+    // Il posto lasciato lo gioca il computer.
+    for (const p of save.players) if (p.gone) p.on = true;
+    this.deliver(heir, { t: 'handover', save });
+    return true;
   }
 
   // Comandi del padrone di casa.
@@ -248,6 +278,7 @@ export class Room {
       key: this.key,
       opts: this.opts,
       cup: this.cup,
+      heirs: this.heirs.map((p) => p.id),
       problem: playersProblem(this.opts.edition, this.players.length),
       players: this.players.map(({ id, name, bot, wins, on, host, avatar, back }) => ({ id, name, bot, wins, on, host: !!host, avatar, back })),
     };
@@ -256,7 +287,9 @@ export class Room {
       if (p.bot) continue;
       this.deliver(p, { t: 'state', you: p.id, room, game: this.game && viewFor(this.game, this.seatOf(p)), clock, late: this.late });
     }
-    this.onSave({ code: this.code, phase: this.phase, key: this.key, opts: this.opts, game: this.game, players: this.players, cup: this.cup });
+    const save = this.snapshot();
+    this.heirs.forEach((p, rank) => this.deliver(p, { t: 'backup', rank, save }));
+    this.onSave(save);
   }
 
   playerAt(seat) {

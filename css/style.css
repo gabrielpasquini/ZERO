@@ -80,6 +80,7 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .who-am-i { display: flex; align-items: center; gap: calc(6 * var(--u)); }
 #my-look { width: 48px; height: 48px; cursor: pointer; }
 .extras { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)); width: min(100%, 380px); }
+.extras #install { grid-column: 1 / -1; }
 .hint { color: var(--dim); line-height: .95; }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, 57px); gap: calc(8 * var(--u)); justify-content: center; }
 .choices > * { cursor: pointer; }

@@ -4,13 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#17233a">
-  <meta name="description" content="ZERO: gioco di carte in pixel per 2-10 giocatori, in 12 versioni. Apri il sito, crea una stanza, gioca.">
+  <meta name="description" content="ZERO: gioco di carte in pixel per 2-10 giocatori, in 13 versioni. Apri il sito, crea una stanza, gioca.">
   <title>ZERO, il gioco di carte</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ZERO">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=abacd78d">
-  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=abacd78d">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=abacd78d","./js/drag.js":"./js/drag.js?v=abacd78d","./js/editions.js":"./js/editions.js?v=abacd78d","./js/engine.js":"./js/engine.js?v=abacd78d","./js/fx.js":"./js/fx.js?v=abacd78d","./js/looks.js":"./js/looks.js?v=abacd78d","./js/main.js":"./js/main.js?v=abacd78d","./js/net.js":"./js/net.js?v=abacd78d","./js/profile.js":"./js/profile.js?v=abacd78d","./js/room.js":"./js/room.js?v=abacd78d","./js/sound.js":"./js/sound.js?v=abacd78d","./js/sprites.js":"./js/sprites.js?v=abacd78d","./js/table.js":"./js/table.js?v=abacd78d","./js/ui.js":"./js/ui.js?v=abacd78d","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=abacd78d"}}</script><link rel="modulepreload" href="js/config.js?v=abacd78d"><link rel="modulepreload" href="js/drag.js?v=abacd78d"><link rel="modulepreload" href="js/editions.js?v=abacd78d"><link rel="modulepreload" href="js/engine.js?v=abacd78d"><link rel="modulepreload" href="js/fx.js?v=abacd78d"><link rel="modulepreload" href="js/looks.js?v=abacd78d"><link rel="modulepreload" href="js/main.js?v=abacd78d"><link rel="modulepreload" href="js/net.js?v=abacd78d"><link rel="modulepreload" href="js/profile.js?v=abacd78d"><link rel="modulepreload" href="js/room.js?v=abacd78d"><link rel="modulepreload" href="js/sound.js?v=abacd78d"><link rel="modulepreload" href="js/sprites.js?v=abacd78d"><link rel="modulepreload" href="js/table.js?v=abacd78d"><link rel="modulepreload" href="js/ui.js?v=abacd78d">
+  <link rel="stylesheet" href="css/style.css?v=2eeb7432">
+  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=2eeb7432">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=2eeb7432","./js/drag.js":"./js/drag.js?v=2eeb7432","./js/editions.js":"./js/editions.js?v=2eeb7432","./js/engine.js":"./js/engine.js?v=2eeb7432","./js/fx.js":"./js/fx.js?v=2eeb7432","./js/looks.js":"./js/looks.js?v=2eeb7432","./js/main.js":"./js/main.js?v=2eeb7432","./js/net.js":"./js/net.js?v=2eeb7432","./js/profile.js":"./js/profile.js?v=2eeb7432","./js/room.js":"./js/room.js?v=2eeb7432","./js/sound.js":"./js/sound.js?v=2eeb7432","./js/sprites.js":"./js/sprites.js?v=2eeb7432","./js/table.js":"./js/table.js?v=2eeb7432","./js/ui.js":"./js/ui.js?v=2eeb7432","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=2eeb7432"}}</script><link rel="modulepreload" href="js/config.js?v=2eeb7432"><link rel="modulepreload" href="js/drag.js?v=2eeb7432"><link rel="modulepreload" href="js/editions.js?v=2eeb7432"><link rel="modulepreload" href="js/engine.js?v=2eeb7432"><link rel="modulepreload" href="js/fx.js?v=2eeb7432"><link rel="modulepreload" href="js/looks.js?v=2eeb7432"><link rel="modulepreload" href="js/main.js?v=2eeb7432"><link rel="modulepreload" href="js/net.js?v=2eeb7432"><link rel="modulepreload" href="js/profile.js?v=2eeb7432"><link rel="modulepreload" href="js/room.js?v=2eeb7432"><link rel="modulepreload" href="js/sound.js?v=2eeb7432"><link rel="modulepreload" href="js/sprites.js?v=2eeb7432"><link rel="modulepreload" href="js/table.js?v=2eeb7432"><link rel="modulepreload" href="js/ui.js?v=2eeb7432">
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -45,6 +50,7 @@
     <nav class="extras">
       <button type="button" class="btn dark" data-open="stats">Traguardi</button>
       <button type="button" class="btn dark" data-open="options">Opzioni</button>
+      <button type="button" id="install" class="btn dark" hidden>Installa l'app</button>
     </nav>
     <p class="legal">Gioco amatoriale, non affiliato a Mattel. UNO è un marchio di Mattel.</p>
     <noscript>Per giocare serve JavaScript.</noscript>
@@ -176,12 +182,24 @@
       <button type="button" data-toggle="fx" class="btn dark"></button>
       <button type="button" data-toggle="music" class="btn dark"></button>
     </div>
+    <button type="button" id="full" class="btn dark" hidden></button>
     <button type="button" id="blind" class="btn dark"></button>
     <p class="hint">Per daltonici: ogni colore ha un simbolo grande sulla carta e tinte più facili da distinguere.</p>
     <button type="button" id="hear" class="btn dark"></button>
     <button type="button" id="motion" class="btn dark"></button>
     <button type="button" id="crt" class="btn dark"></button>
     <button type="button" class="btn blue" data-close>Fatto</button>
+  </dialog>
+
+  <dialog id="install-how" class="panel">
+    <h2>ZERO nella schermata Home</h2>
+    <ul class="how">
+      <li>Apri questa pagina in Safari.</li>
+      <li>Tocca il pulsante Condividi, il quadrato con la freccia verso l'alto.</li>
+      <li>Scegli «Aggiungi alla schermata Home» e conferma.</li>
+    </ul>
+    <p class="hint">Dall'icona il gioco si apre a schermo intero. Nome, statistiche e traguardi dell'app sono separati da quelli di Safari.</p>
+    <button type="button" class="btn blue" data-close>Ho capito</button>
   </dialog>
 
   <dialog id="look" class="panel">
@@ -223,6 +241,6 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=abacd78d"></script>
+  <script type="module" src="js/main.js?v=2eeb7432"></script>
 </body>
 </html>
