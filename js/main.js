@@ -154,6 +154,7 @@ async function host(saved, taken = false) {
   mine.act = (a) => room.act(room.host, a);
   mine.say = (k) => room.say(room.host, k);
   mine.look = (l) => room.setLook(room.host, l);
+  mine.vanish = () => net.vanish();
   mine.leave = () => {
     const moving = room.handOver();
     room.close();
@@ -397,6 +398,10 @@ document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('clic
   if (b.dataset.open === 'look') renderLook(lookChanged);
   openDialog(b.dataset.open);
 }));
+// Vale anche per una ricarica: chi ospita ha qualche secondo per riprendersi la stanza.
+addEventListener('pagehide', () => session?.vanish?.());
+addEventListener('pageshow', (e) => e.persisted && session?.vanish && location.reload());
+
 // App nella schermata Home. Su iPhone il browser non lo propone da solo: si spiega come fare.
 const isApp = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
 const isApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

@@ -111,6 +111,11 @@ export async function openRoom({ resume, onMessage, onLeave, onDeposed }) {
     code,
     send: (conn, msg) => conns.has(conn) && conn.send(msg),
     drop,
+    // La pagina si chiude: si libera subito il codice, così gli altri non devono aspettare che il server se ne accorga.
+    vanish() {
+      clearInterval(timer);
+      peer.destroy();
+    },
     // last: messaggio di saluto a chi è collegato.
     close(last = { t: 'closed' }) {
       clearInterval(timer);
