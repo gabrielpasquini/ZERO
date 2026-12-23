@@ -834,6 +834,12 @@ class Turn {
   }
 }
 
+// Punti di chi vince: le carte rimaste in mano agli altri. Numeri al loro valore, azioni 20, jolly 50, eliminati 50.
+export function points(s) {
+  const worth = (f) => (f.color === 'w' ? 50 : isNumber(f.value) ? Number(f.value) : 20);
+  return s.players.reduce((sum, p, i) => sum + (s.winners?.includes(i) ? 0 : p.hand.reduce((n, c) => n + worth(face(s, c)), p.out && s.rules.mercy ? 50 : 0)), 0);
+}
+
 // ---------- Informazioni per l'interfaccia ----------
 
 export function canCall(s, seat) {

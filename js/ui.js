@@ -1,6 +1,6 @@
 // Schermate fuori dalla partita, finestre e pezzi comuni dell'interfaccia.
 import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
-import { TIMES } from './room.js';
+import { CUPS, TIMES } from './room.js';
 import { calm, mood, startBackground, startParticles } from './fx.js';
 import { avatarImage, backImage, cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage, reactionImage } from './sprites.js';
 import { AVATARS, BACKS, REACTIONS } from './looks.js';
@@ -166,6 +166,9 @@ function sampleCards(edition) {
 
 // ---------- Stanza ----------
 
+// Punti nel torneo in corso.
+export const cupPoints = (room, p) => room.cup?.points[p.id] ?? 0;
+
 export function playerList(list, { room, you }, { isHost, kick }) {
   const teams = EDITIONS[room.opts.edition].players === 4 && room.phase !== 'end';
   list.replaceChildren(
@@ -177,7 +180,11 @@ export function playerList(list, { room, you }, { isHost, kick }) {
       const tag = p.id === you ? 'tu' : p.bot ? 'computer' : !p.on ? 'non collegato' : p.host ? 'ospita' : '';
       if (tag) who.append(el('small', '', `(${tag})`));
       li.append(who);
-      if (p.wins) li.append(el('small', '', p.wins === 1 ? '1 vittoria' : `${p.wins} vittorie`));
+      if (room.cup) {
+        const gain = room.phase === 'end' && room.cup.last[p.id];
+        if (gain) li.append(el('b', '', `+${gain}`));
+        li.append(el('small', '', `${cupPoints(room, p)} punti`));
+      } else if (p.wins) li.append(el('small', '', p.wins === 1 ? '1 vittoria' : `${p.wins} vittorie`));
       if (isHost && !p.host) {
         const b = el('button', 'btn dark kick', 'Togli');
         b.setAttribute('aria-label', `Togli ${p.name}`);
@@ -220,6 +227,18 @@ export function renderRoom(state, ctx) {
     b.setAttribute('aria-pressed', room.opts.time === s);
     b.disabled = !ctx.isHost;
     b.addEventListener('click', () => ctx.setOptions({ time: s }));
+    return b;
+  }));
+  $('cups').lastElementChild.textContent = room.opts.games === 1
+    ? 'Partita singola: vince chi finisce le carte.'
+    : `${room.opts.games} partite di fila. Chi vince prende i punti delle carte rimaste in mano agli altri: numeri al loro valore, azioni 20, jolly 50.`;
+  $('cups').children[1].replaceChildren(...CUPS.map((n) => {
+    const b = el('button', 'btn dark', n === 1 ? 'No' : String(n));
+    b.type = 'button';
+    if (n > 1) b.setAttribute('aria-label', `${n} partite`);
+    b.setAttribute('aria-pressed', room.opts.games === n);
+    b.disabled = !ctx.isHost;
+    b.addEventListener('click', () => ctx.setOptions({ games: n }));
     return b;
   }));
   $('room-wait').textContent = room.problem ?? (ctx.isHost ? '' : 'Aspetta che chi ha creato la stanza inizi la partita.');
@@ -313,6 +332,23 @@ function renderEditions(opts, ctx) {
     label.append(input, words);
     box.append(label);
   }
+}
+
+// Podio del torneo: salgono il terzo, il secondo e poi il primo.
+export function renderPodium({ room }) {
+  const box = $('podium');
+  box.hidden = !room.cup?.over;
+  if (box.hidden) return;
+  const top = [...room.players].sort((a, b) => cupPoints(room, b) - cupPoints(room, a)).slice(0, 3);
+  // A pari punti si sta sullo stesso gradino.
+  const place = (p) => top.findIndex((x) => cupPoints(room, x) === cupPoints(room, p));
+  box.replaceChildren(...[top[1], top[0], top[2]].filter(Boolean).map((p) => {
+    const e = el('div', `step s${place(p) + 1}`);
+    const block = el('div', 'block');
+    block.append(el('b', '', place(p) + 1));
+    e.append(avatarEl(p.avatar), el('span', '', p.name), block);
+    return e;
+  }));
 }
 
 // ---------- Personaggio, traguardi, reazioni ----------

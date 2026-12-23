@@ -4,7 +4,7 @@ import { animate, burst, calm, confetti, isLite, mood, pop, popup, quiet, shake,
 import { backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
 import { sound } from './sound.js';
 import { draggable, dragging, targetOf } from './drag.js';
-import { $, avatarEl, bubble, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, show, showTip } from './ui.js';
+import { $, avatarEl, bubble, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, cupPoints, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, renderPodium, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
 const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
@@ -509,10 +509,22 @@ function draw(state, ctx, fresh, name) {
     closeDialog('menu');
     closeDialog('rules');
     const won = v.winners.includes(v.seat);
-    $('end-title').textContent = won ? 'Hai vinto!' : v.winners.length > 1 ? `Vincono ${v.winners.map(name).join(' e ')}` : `Vince ${name(v.winners[0])}`;
-    playerList($('end-players'), { ...state, room: { ...room, players: [...room.players].sort((a, b) => b.wins - a.wins) } }, { isHost: false });
+    const { cup } = room;
+    const best = cup?.over ? Math.max(...room.players.map((p) => cupPoints(room, p))) : 0;
+    const champions = cup?.over ? room.players.filter((p) => cupPoints(room, p) === best) : [];
+    renderPodium(state);
+    $('end-cup').textContent = !cup ? '' : cup.over ? 'Classifica finale del torneo' : `Torneo: partita ${cup.played} di ${cup.of}`;
+    $('again').textContent = !cup ? 'Altra partita' : cup.over ? 'Nuovo torneo' : 'Prossima partita';
+    $('to-lobby').textContent = cup && !cup.over ? 'Interrompi il torneo' : 'Cambia versione';
+    $('end').classList.toggle('final', !!cup?.over);
+    $('end-title').textContent = champions.length ? (champions.some((p) => p.id === state.you) ? 'Il torneo è tuo!' : `Torneo a ${champions.map((p) => p.name).join(' e ')}`) : won ? 'Hai vinto!' : v.winners.length > 1 ? `Vincono ${v.winners.map(name).join(' e ')}` : `Vince ${name(v.winners[0])}`;
+    playerList($('end-players'), { ...state, room: { ...room, players: [...room.players].sort((a, b) => (cup ? cupPoints(room, b) - cupPoints(room, a) : b.wins - a.wins)) } }, { isHost: false });
     $('end-host').hidden = !ctx.isHost;
     $('end-wait').hidden = ctx.isHost;
+    if (cup?.over && !$('end').open) {
+      sound('win');
+      confetti();
+    }
     openDialog('end');
   } else closeDialog('end');
 
@@ -520,6 +532,7 @@ function draw(state, ctx, fresh, name) {
     flipIn = false;
     animate($('game'), [{ transform: 'perspective(900px) rotateY(-90deg)' }, { transform: 'perspective(900px) rotateY(0)' }], { duration: 300, easing: 'ease-out' });
   }
+  if (fresh && room.cup && v.seq < 2 && !v.winners) popup(`Partita ${room.cup.played + 1} di ${room.cup.of}`, rectOf($('table')), GOLD);
   shown = v;
 }
 

@@ -36,6 +36,7 @@ export const GOALS = {
   master: { name: 'Mille trucchi', text: 'Vinci in 6 versioni diverse', goal: 6, now: wonIn, avatar: 'mago' },
   comeback: { name: 'Risorgere', text: 'Vinci dopo aver avuto 15 carte in mano', goal: 1, now: (s) => s.comeback, avatar: 'teschio' },
   specials: { name: 'Cattiveria', text: 'Gioca 100 carte speciali', goal: 100, now: (s) => s.specials, back: 'teschi' },
+  cup: { name: 'Sul podio', text: 'Vinci un torneo', goal: 1, now: (s) => s.cups, back: 'corona' },
 };
 export const goalOf = (kind, name) => Object.entries(GOALS).find(([, g]) => g[kind] === name);
 export const unlocked = (kind, name) => {
@@ -52,7 +53,7 @@ export function setLook(kind, name) {
 }
 
 // Conta ciò che è successo nell'ultima mossa. Ritorna i traguardi appena raggiunti.
-export function follow({ room, game }) {
+export function follow({ room, game, you }) {
   if (!game || game.seat < 0 || !room.key) return [];
   let seen = read(sessionStorage, SEEN);
   if (seen.key !== room.key) seen = { key: room.key, seq: 0, most: 0 };
@@ -84,6 +85,8 @@ export function follow({ room, game }) {
       s.best = Math.max(s.best, s.streak);
       if (seen.most >= 15) s.comeback++;
     } else s.streak = 0;
+    const { cup } = room;
+    if (cup?.over && cup.points[you] && cup.points[you] === Math.max(...Object.values(cup.points))) s.cups++;
   }
   sessionStorage.setItem(SEEN, JSON.stringify(seen));
   return reached();

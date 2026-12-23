@@ -82,3 +82,30 @@ test('aspetto e reazioni: solo valori esistenti, e niente raffiche', () => {
   assert.deepEqual(seen.filter((m) => m.t === 'say').map((m) => m.k), [3]);
   room.close();
 });
+
+test('torneo: i punti si sommano, dopo l\'ultima partita ricomincia da capo', () => {
+  const { room } = table(0);
+  room.setOptions({ games: 3 });
+  const [a, b] = room.players;
+  const finish = (winner) => {
+    room.start();
+    const g = room.game;
+    const seat = room.seatOf(winner);
+    g.turn = seat;
+    g.piles[0].cards = [{ id: 900, color: 'r', value: '1' }];
+    g.piles[0].color = 'r';
+    g.players[seat].hand = [{ id: 901, color: 'r', value: '5' }];
+    g.players[1 - seat].hand = [{ id: 902, color: 'r', value: '7' }, { id: 903, color: 'g', value: 'skip' }, { id: 904, color: 'w', value: 'wild' }];
+    room.act(winner, { type: 'play', id: 901 });
+  };
+  finish(a);
+  assert.deepEqual([room.cup.played, room.cup.over, room.cup.points[a.id]], [1, false, 77]);
+  finish(b);
+  finish(a);
+  assert.deepEqual([room.cup.over, room.cup.points[a.id], room.cup.points[b.id], room.cup.last[a.id]], [true, 154, 77, 77]);
+  room.start();
+  assert.deepEqual([room.cup.played, room.cup.points], [0, {}]);
+  room.toLobby();
+  assert.equal(room.cup, null);
+  room.close();
+});

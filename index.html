@@ -8,9 +8,9 @@
   <title>ZERO, il gioco di carte</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=17cebd25">
-  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=17cebd25">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=17cebd25","./js/drag.js":"./js/drag.js?v=17cebd25","./js/editions.js":"./js/editions.js?v=17cebd25","./js/engine.js":"./js/engine.js?v=17cebd25","./js/fx.js":"./js/fx.js?v=17cebd25","./js/looks.js":"./js/looks.js?v=17cebd25","./js/main.js":"./js/main.js?v=17cebd25","./js/net.js":"./js/net.js?v=17cebd25","./js/profile.js":"./js/profile.js?v=17cebd25","./js/room.js":"./js/room.js?v=17cebd25","./js/sound.js":"./js/sound.js?v=17cebd25","./js/sprites.js":"./js/sprites.js?v=17cebd25","./js/table.js":"./js/table.js?v=17cebd25","./js/ui.js":"./js/ui.js?v=17cebd25","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=17cebd25"}}</script><link rel="modulepreload" href="js/config.js?v=17cebd25"><link rel="modulepreload" href="js/drag.js?v=17cebd25"><link rel="modulepreload" href="js/editions.js?v=17cebd25"><link rel="modulepreload" href="js/engine.js?v=17cebd25"><link rel="modulepreload" href="js/fx.js?v=17cebd25"><link rel="modulepreload" href="js/looks.js?v=17cebd25"><link rel="modulepreload" href="js/main.js?v=17cebd25"><link rel="modulepreload" href="js/net.js?v=17cebd25"><link rel="modulepreload" href="js/profile.js?v=17cebd25"><link rel="modulepreload" href="js/room.js?v=17cebd25"><link rel="modulepreload" href="js/sound.js?v=17cebd25"><link rel="modulepreload" href="js/sprites.js?v=17cebd25"><link rel="modulepreload" href="js/table.js?v=17cebd25"><link rel="modulepreload" href="js/ui.js?v=17cebd25">
+  <link rel="stylesheet" href="css/style.css?v=4bce3c3f">
+  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=4bce3c3f">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=4bce3c3f","./js/drag.js":"./js/drag.js?v=4bce3c3f","./js/editions.js":"./js/editions.js?v=4bce3c3f","./js/engine.js":"./js/engine.js?v=4bce3c3f","./js/fx.js":"./js/fx.js?v=4bce3c3f","./js/looks.js":"./js/looks.js?v=4bce3c3f","./js/main.js":"./js/main.js?v=4bce3c3f","./js/net.js":"./js/net.js?v=4bce3c3f","./js/profile.js":"./js/profile.js?v=4bce3c3f","./js/room.js":"./js/room.js?v=4bce3c3f","./js/sound.js":"./js/sound.js?v=4bce3c3f","./js/sprites.js":"./js/sprites.js?v=4bce3c3f","./js/table.js":"./js/table.js?v=4bce3c3f","./js/ui.js":"./js/ui.js?v=4bce3c3f","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=4bce3c3f"}}</script><link rel="modulepreload" href="js/config.js?v=4bce3c3f"><link rel="modulepreload" href="js/drag.js?v=4bce3c3f"><link rel="modulepreload" href="js/editions.js?v=4bce3c3f"><link rel="modulepreload" href="js/engine.js?v=4bce3c3f"><link rel="modulepreload" href="js/fx.js?v=4bce3c3f"><link rel="modulepreload" href="js/looks.js?v=4bce3c3f"><link rel="modulepreload" href="js/main.js?v=4bce3c3f"><link rel="modulepreload" href="js/net.js?v=4bce3c3f"><link rel="modulepreload" href="js/profile.js?v=4bce3c3f"><link rel="modulepreload" href="js/room.js?v=4bce3c3f"><link rel="modulepreload" href="js/sound.js?v=4bce3c3f"><link rel="modulepreload" href="js/sprites.js?v=4bce3c3f"><link rel="modulepreload" href="js/table.js?v=4bce3c3f"><link rel="modulepreload" href="js/ui.js?v=4bce3c3f">
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -74,11 +74,6 @@
       <h2>Giocatori <span id="room-count"></span></h2>
       <ul id="room-players" class="players"></ul>
       <button type="button" id="to-edition" class="btn dark"></button>
-      <div id="times">
-        <h3>Tempo per ogni mossa</h3>
-        <div></div>
-      </div>
-      <button type="button" class="btn dark" data-open="look">Cambia personaggio</button>
       <div id="host-tools">
         <div class="pair">
           <button type="button" id="add-bot" class="btn dark">+ Computer</button>
@@ -87,6 +82,16 @@
         <button type="button" id="start" class="btn blue big">Gioca</button>
       </div>
       <p id="room-wait"></p>
+      <div id="times">
+        <h3>Tempo per ogni mossa</h3>
+        <div></div>
+      </div>
+      <button type="button" class="btn dark" data-open="look">Cambia personaggio</button>
+      <div id="cups">
+        <h3>Torneo a punti</h3>
+        <div></div>
+        <p class="hint" id="cups-text"></p>
+      </div>
     </section>
   </main>
 
@@ -137,6 +142,8 @@
 
   <dialog id="end" class="panel">
     <h2 id="end-title"></h2>
+    <div id="podium" hidden></div>
+    <p id="end-cup"></p>
     <ol id="end-players" class="players well"></ol>
     <p id="end-goals"></p>
     <div id="end-host" class="stack">
@@ -216,6 +223,6 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=17cebd25"></script>
+  <script type="module" src="js/main.js?v=4bce3c3f"></script>
 </body>
 </html>

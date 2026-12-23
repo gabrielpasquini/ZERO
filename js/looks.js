@@ -39,7 +39,7 @@ export const BACKS = {
   onde: { name: 'Onde', base: 'b', tile: '.......|..###..|.#...#.|#.....#|.......|..###..|##...##', ink: '#8fd0ff' },
   rombi: { name: 'Rombi', base: 'r', tile: '...#...|..###..|.#####.|#######|.#####.|..###..|...#...', ink: '#fbeecb' },
   teschi: { name: 'Teschi', base: 'w', tile: '.#####.|#######|#..#..#|#..#..#|###.###|.#####.|.#.#.#.', ink: '#fbeecb' },
-  corona: { name: 'Corona', soon: true, base: 'g', tile: '.......|#..#..#|##.#.##|#######|#######|.......|#######', ink: '#fccb52' },
+  corona: { name: 'Corona', base: 'g', tile: '.......|#..#..#|##.#.##|#######|#######|.......|#######', ink: '#fccb52' },
 };
 
 const FACE = '....yyy|..yyyyy|.yyyyyy|.yyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|.yyyyyy|.yyyyyy|..YYYYY|....YYY';

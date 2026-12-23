@@ -1,12 +1,13 @@
 // La stanza: esiste solo sul dispositivo di chi l'ha creata, che fa da arbitro.
 // Riceve richieste dai giocatori, le controlla e manda a ognuno solo ciò che può vedere.
-import { act, botMove, canPass, MAX_PLAYERS, newGame, playersProblem, shuffle, viewFor } from './engine.js';
+import { act, botMove, canPass, MAX_PLAYERS, newGame, playersProblem, points, shuffle, viewFor } from './engine.js';
 import { DARES, EDITIONS, OPTIONS } from './editions.js';
 import { randomId } from './net.js';
 import { AVATARS, BACKS, BOT_SAYS, REACTIONS } from './looks.js';
 
 const BOT_NAMES = ['Limone', 'Arancia', 'Cedro', 'Lime', 'Pompelmo', 'Mandarino', 'Bergamotto', 'Clementina', 'Chinotto'];
 export const TIMES = [15, 30, 60, 0]; // secondi per ogni mossa, 0 = senza limite
+export const CUPS = [1, 3, 5, 7]; // partite di fila: 1 = partita singola, altrimenti torneo a punti
 const JUDGE_TIME = 120; // chi giudica deve lasciare il tempo di fare la prova
 const OFFLINE_DELAY = 8000; // attesa prima che il computer giochi per chi è caduto
 
@@ -29,6 +30,8 @@ export class Room {
     this.phase = saved?.phase ?? 'lobby'; // lobby | game | end
     this.opts = saved?.opts ?? { edition: 'classic', dares: 'family' };
     this.opts.time ??= 30;
+    this.opts.games ??= 1;
+    this.cup = saved?.cup ?? null; // torneo in corso: { of, played, points, last, over }, con i punti per id
     this.deadline = null; // { at, total }: entro quando va fatta la mossa in corso
     this.game = saved?.game ?? null;
     this.key = saved?.key ?? null; // distingue una partita dall'altra
@@ -158,6 +161,7 @@ export class Room {
     if (!EDITIONS[edition] || !DARES[dares]) return;
     Object.assign(this.opts, { edition, dares });
     if (TIMES.includes(change.time)) this.opts.time = change.time;
+    if (CUPS.includes(change.games)) this.opts.games = change.games;
     for (const o of Object.keys(OPTIONS)) if (o in change) this.opts[o] = !!change[o];
     this.update();
   }
@@ -174,6 +178,8 @@ export class Room {
     if (playersProblem(this.opts.edition, this.players.length)) return this.toLobby();
     const first = this.players.findIndex((p) => won.includes(p.id));
     this.game = newGame(this.players, this.opts, first >= 0 ? first : Math.floor(Math.random() * this.players.length));
+    if (this.opts.games === 1) this.cup = null;
+    else if (!this.cup || this.cup.over) this.cup = { of: this.opts.games, played: 0, points: {}, last: {}, over: false };
     this.key = randomId(8);
     this.phase = 'game';
     this.deadline = null;
@@ -183,6 +189,7 @@ export class Room {
   toLobby() {
     this.phase = 'lobby';
     this.game = null;
+    this.cup = null;
     this.players = this.players.filter((p) => !p.gone && p.on);
     this.update();
   }
@@ -194,7 +201,17 @@ export class Room {
     // Chiamare ULTIMA o beccare qualcuno non regala altro tempo.
     if (a.type !== 'call' && a.type !== 'catch') this.deadline = null;
     if (this.game.winners) {
-      for (const i of this.game.winners) this.playerAt(i).wins++;
+      const { cup } = this;
+      const gain = points(this.game);
+      if (cup) {
+        cup.last = {};
+        cup.over = ++cup.played >= cup.of;
+      }
+      for (const i of this.game.winners) {
+        const p = this.playerAt(i);
+        p.wins++;
+        if (cup) cup.points[p.id] = (cup.points[p.id] ?? 0) + (cup.last[p.id] = gain);
+      }
       this.phase = 'end';
     }
     this.botsReact();
@@ -230,6 +247,7 @@ export class Room {
       phase: this.phase,
       key: this.key,
       opts: this.opts,
+      cup: this.cup,
       problem: playersProblem(this.opts.edition, this.players.length),
       players: this.players.map(({ id, name, bot, wins, on, host, avatar, back }) => ({ id, name, bot, wins, on, host: !!host, avatar, back })),
     };
@@ -238,7 +256,7 @@ export class Room {
       if (p.bot) continue;
       this.deliver(p, { t: 'state', you: p.id, room, game: this.game && viewFor(this.game, this.seatOf(p)), clock, late: this.late });
     }
-    this.onSave({ code: this.code, phase: this.phase, key: this.key, opts: this.opts, game: this.game, players: this.players });
+    this.onSave({ code: this.code, phase: this.phase, key: this.key, opts: this.opts, game: this.game, players: this.players, cup: this.cup });
   }
 
   playerAt(seat) {
