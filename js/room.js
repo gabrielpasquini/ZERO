@@ -3,17 +3,27 @@
 import { act, botMove, canPass, MAX_PLAYERS, newGame, playersProblem, shuffle, viewFor } from './engine.js';
 import { DARES, EDITIONS, OPTIONS } from './editions.js';
 import { randomId } from './net.js';
+import { AVATARS, BACKS, BOT_SAYS, REACTIONS } from './looks.js';
 
 const BOT_NAMES = ['Limone', 'Arancia', 'Cedro', 'Lime', 'Pompelmo', 'Mandarino', 'Bergamotto', 'Clementina', 'Chinotto'];
 export const TIMES = [15, 30, 60, 0]; // secondi per ogni mossa, 0 = senza limite
 const JUDGE_TIME = 120; // chi giudica deve lasciare il tempo di fare la prova
 const OFFLINE_DELAY = 8000; // attesa prima che il computer giochi per chi è caduto
 
+const SAY_EVERY = 700; // una reazione ogni tanto, non a raffica
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+// Aspetto dichiarato da un giocatore: solo nomi che esistono.
+const cleanLook = ({ avatar, back } = {}) => ({
+  avatar: typeof avatar === 'string' && Object.hasOwn(AVATARS, avatar) ? avatar : 'gatto',
+  back: typeof back === 'string' && Object.hasOwn(BACKS, back) ? back : 'arancia',
+});
+
 export const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
 
 export class Room {
   // send(conn, msg) spedisce a un ospite; onLocal(msg) consegna al padrone di casa.
-  constructor({ send, drop, onLocal, onSave, saved, hostName }) {
+  constructor({ send, drop, onLocal, onSave, saved, hostName, look }) {
     Object.assign(this, { send, drop, onLocal, onSave });
     this.code = saved?.code ?? null;
     this.phase = saved?.phase ?? 'lobby'; // lobby | game | end
@@ -21,10 +31,12 @@ export class Room {
     this.opts.time ??= 30;
     this.deadline = null; // { at, total }: entro quando va fatta la mossa in corso
     this.game = saved?.game ?? null;
+    this.key = saved?.key ?? null; // distingue una partita dall'altra
     this.players = saved?.players ?? [];
     this.conns = new Map(); // id giocatore -> connessione
+    this.said = new Map(); // id giocatore -> ora dell'ultima reazione
     if (saved) for (const p of this.players) p.on = p.bot || p.host;
-    else this.addPlayer(hostName, { host: true });
+    else this.addPlayer(hostName, { host: true, ...cleanLook(look) });
     this.host = this.players.find((p) => p.host);
   }
 
@@ -32,7 +44,7 @@ export class Room {
     const base = cleanName(name) || 'Giocatore';
     let unique = base;
     for (let n = 2; this.players.some((p) => p.name === unique); n++) unique = `${base.slice(0, 10)} ${n}`;
-    const p = { id: randomId(6), token: randomId(), name: unique, wins: 0, on: true, bot: false, ...extra };
+    const p = { id: randomId(6), token: randomId(), name: unique, wins: 0, on: true, bot: false, ...cleanLook(), ...extra };
     this.players.push(p);
     return p;
   }
@@ -48,9 +60,33 @@ export class Room {
     if (!p) return;
     if (msg.t === 'leave') return this.remove(p);
     if (msg.t === 'act') this.act(p, msg.a);
+    if (msg.t === 'say') this.say(p, msg.k);
+    if (msg.t === 'look') this.setLook(p, msg.look);
   }
 
-  join(conn, { name, token, takeover }) {
+  setLook(p, look) {
+    Object.assign(p, cleanLook(look ?? {}));
+    this.update();
+  }
+
+  // Reazione visibile a tutti. k: posizione in REACTIONS.
+  say(p, k) {
+    if (!REACTIONS[k] || !Number.isInteger(k) || Date.now() - (this.said.get(p.id) ?? 0) < SAY_EVERY) return;
+    this.said.set(p.id, Date.now());
+    for (const x of this.players) if (!x.bot) this.deliver(x, { t: 'say', id: p.id, k });
+  }
+
+  // I computer ogni tanto commentano quello che succede.
+  botsReact() {
+    const { events, winners } = this.game;
+    const bot = (seat) => this.playerAt(seat)?.bot && this.playerAt(seat);
+    const hit = events.find((e) => e.type === 'draw' && e.penalty && e.n >= 2 && bot(e.seat));
+    const [who, list, chance] = winners && bot(winners[0]) ? [bot(winners[0]), BOT_SAYS.win, 0.7]
+      : hit ? [bot(hit.seat), hit.n > 4 ? BOT_SAYS.ouch : BOT_SAYS.hit, 0.3] : [];
+    if (who && Math.random() < chance) setTimeout(() => this.phase !== 'closed' && this.say(who, pick(list)), 1200);
+  }
+
+  join(conn, { name, token, takeover, look }) {
     if (this.playerOf(conn)) return;
     let p = typeof token === 'string' && this.players.find((x) => x.token === token && !x.bot && !x.host);
     // Un secondo tab dello stesso browser è un nuovo giocatore, non un rientro.
@@ -69,7 +105,7 @@ export class Room {
         setTimeout(() => this.drop(conn), 300);
         return;
       }
-      p = this.addPlayer(name);
+      p = this.addPlayer(name, cleanLook(look ?? {}));
       this.conns.set(p.id, conn);
     }
     this.send(conn, { t: 'welcome', token: p.token });
@@ -113,7 +149,7 @@ export class Room {
   addBot() {
     if (this.players.length >= MAX_PLAYERS) return;
     const free = BOT_NAMES.find((n) => !this.players.some((p) => p.name === n));
-    this.addPlayer(free, { bot: true });
+    this.addPlayer(free, { bot: true, avatar: free, back: pick(Object.keys(BACKS)) });
     this.update();
   }
 
@@ -138,6 +174,7 @@ export class Room {
     if (playersProblem(this.opts.edition, this.players.length)) return this.toLobby();
     const first = this.players.findIndex((p) => won.includes(p.id));
     this.game = newGame(this.players, this.opts, first >= 0 ? first : Math.floor(Math.random() * this.players.length));
+    this.key = randomId(8);
     this.phase = 'game';
     this.deadline = null;
     this.update();
@@ -160,6 +197,7 @@ export class Room {
       for (const i of this.game.winners) this.playerAt(i).wins++;
       this.phase = 'end';
     }
+    this.botsReact();
     this.update();
   }
 
@@ -190,16 +228,17 @@ export class Room {
     const room = {
       code: this.code,
       phase: this.phase,
+      key: this.key,
       opts: this.opts,
       problem: playersProblem(this.opts.edition, this.players.length),
-      players: this.players.map(({ id, name, bot, wins, on, host }) => ({ id, name, bot, wins, on, host: !!host })),
+      players: this.players.map(({ id, name, bot, wins, on, host, avatar, back }) => ({ id, name, bot, wins, on, host: !!host, avatar, back })),
     };
     const clock = this.phase === 'game' && this.deadline ? { left: Math.max(0, this.deadline.at - Date.now()), total: this.deadline.total } : null;
     for (const p of this.players) {
       if (p.bot) continue;
       this.deliver(p, { t: 'state', you: p.id, room, game: this.game && viewFor(this.game, this.seatOf(p)), clock, late: this.late });
     }
-    this.onSave({ code: this.code, phase: this.phase, opts: this.opts, game: this.game, players: this.players });
+    this.onSave({ code: this.code, phase: this.phase, key: this.key, opts: this.opts, game: this.game, players: this.players });
   }
 
   playerAt(seat) {

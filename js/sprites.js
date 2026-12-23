@@ -1,5 +1,7 @@
 // Tutta la grafica è disegnata qui, pixel per pixel, e ingrandita dal CSS senza sfumature.
 // I disegni si rileggono subito dopo: tenerli fuori dalla scheda video è molto più rapido.
+import { AVATARS, BACKS, FRUITS, INKS, REACTIONS } from './looks.js';
+
 const CPU = { willReadFrequently: true };
 
 export const INK = '#1b1626';
@@ -16,6 +18,22 @@ export const PALETTE = {
   t: { base: '#1f9a96', dark: '#156072', light: '#45c9b0' },
   v: { base: '#7a4fc0', dark: '#472c86', light: '#a37be6' },
 };
+// Modalità per daltonici: colori che si distinguono con ogni tipo di vista e, sulle carte, il seme in grande.
+const SAFE = {
+  r: { base: '#c8450c', dark: '#852a10', light: '#ee7a35' }, y: { base: '#f0d43c', dark: '#b8962a', light: '#fff08a' },
+  g: { base: '#00806a', dark: '#00524c', light: '#3fc0a0' }, b: { base: '#2f6fd0', dark: '#1f3f8c', light: '#79b4f2' },
+  o: { base: '#d9622b', dark: '#8f3327', light: '#f58a3c' }, p: { base: '#e08fbe', dark: '#a3557f', light: '#ffc4e2' },
+  t: { base: '#0f7f86', dark: '#0c4a5c', light: '#45c9c0' }, v: { base: '#4b2f8f', dark: '#2b1a5c', light: '#8d6fd0' },
+};
+const USUAL = Object.fromEntries(Object.keys(SAFE).map((c) => [c, PALETTE[c]]));
+export let bigSuits = false;
+export function setBigSuits(on) {
+  if (on === bigSuits) return;
+  bigSuits = on;
+  Object.assign(PALETTE, on ? SAFE : USUAL);
+  cache.clear();
+}
+
 export const COLOR_NAMES = {
   r: 'Rosso', y: 'Giallo', g: 'Verde', b: 'Blu',
   o: 'Arancio', p: 'Rosa', t: 'Turchese', v: 'Viola',
@@ -219,7 +237,7 @@ function blank(palette) {
   return [c, ctx];
 }
 
-function corners(ctx, label, main, other) {
+function corners(ctx, label, main, other, onlyTop = false) {
   const draw = (suit) => {
     let x = 5;
     for (const ch of label) {
@@ -234,6 +252,7 @@ function corners(ctx, label, main, other) {
     }
   };
   draw(main);
+  if (onlyTop) return;
   ctx.save();
   ctx.translate(CARD_W, CARD_H);
   ctx.rotate(Math.PI);
@@ -242,16 +261,16 @@ function corners(ctx, label, main, other) {
 }
 
 // Spicchio d'arancia ovale: è lo zero del titolo e il dorso delle carte.
-function slice(ctx, cx, cy, rx, ry) {
+function slice(ctx, cx, cy, rx, ry, [rind, spot, pulp, heart] = BACKS.arancia.slice) {
   for (let y = -ry; y <= ry; y++) {
     for (let x = -rx; x <= rx; x++) {
       const d = Math.hypot(x / (rx + 0.4), y / (ry + 0.4));
       if (d > 1) continue;
       const a = Math.atan2(y / ry, x / rx);
       const seg = Math.abs(((a / (Math.PI / 4) + 8.5) % 1) - 0.5);
-      let color = '#f0642a';
+      let color = rind;
       if (d <= 0.86) color = CREAM;
-      if (d <= 0.76) color = seg < 0.07 / Math.max(d, 0.2) ? CREAM : (x * 7 + y * 13) % 11 === 0 ? '#f28a3c' : d > 0.55 ? '#d4322f' : '#a81f36';
+      if (d <= 0.76) color = seg < 0.07 / Math.max(d, 0.2) ? CREAM : (x * 7 + y * 13) % 11 === 0 ? spot : d > 0.55 ? pulp : heart;
       if (d <= 0.16) color = CREAM;
       ctx.fillStyle = color;
       ctx.fillRect(cx + x, cy + y, 1, 1);
@@ -287,7 +306,10 @@ function symbol(value) {
 
 function drawCard({ color, value, mark, alt, night }) {
   const [c, ctx] = blank(PALETTE[color]);
-  const put = (grid, cy = CARD_H / 2) => outlined(ctx, grid, Math.round((CARD_W - grid[0].length) / 2), Math.round(cy - grid.length / 2), CREAM);
+  // Il seme in grande occupa il fondo della carta: il disegno centrale sale.
+  const big = bigSuits && color !== 'w';
+  const up = big ? 7 : 0;
+  const put = (grid, cy = CARD_H / 2 - up) => outlined(ctx, grid, Math.round((CARD_W - grid[0].length) / 2), Math.round(cy - grid.length / 2), CREAM);
   const above = { 'r+4': 'rev', 't+2': 'attack', 't+4': 'attack', 'team+4': 'team', all1: 'team', all2: 'team' }[value];
   const label = /^\d$/.test(value) ? value : (value.match(/\+\d+$/)?.[0] ?? '');
 
@@ -299,19 +321,64 @@ function drawCard({ color, value, mark, alt, night }) {
   }
   if (color === 'w' && value === 'wild') {
     [[9, 16], [22, 16], [9, 33], [22, 33]].forEach(([x, y], i) => stamp(ctx, parse(SUITS[(night ? 'optv' : 'rygb')[i]]), x, y, CREAM));
-  } else if (above) {
+  } else if (above && !big) {
     put(symbol(above), 20);
     put(symbol(value), 40);
   } else put(symbol(value));
-  corners(ctx, above ? '' : label, color === 'w' ? null : color, alt && alt.color !== color ? alt.color : null);
+  if (big) {
+    const suits = alt && alt.color !== color ? [color, alt.color] : [color];
+    suits.forEach((c, i) => outlined(ctx, scale(parse(SUITS[c]), 2), suits.length > 1 ? 4 + i * 16 : 12, CARD_H - 18, CREAM));
+  }
+  corners(ctx, above && !big ? '' : label, color === 'w' ? null : color, alt && alt.color !== color ? alt.color : null, big);
   if (mark && MARKS[mark]) outlined(ctx, parse(MARKS[mark]), CARD_W - 13, 6, PALETTE.y.light);
   if (alt && alt.color === color) outlined(ctx, parse(MARKS.power), CARD_W - 13, 6, PALETTE.y.light);
   return c;
 }
 
-function drawBack() {
-  const [c, ctx] = blank(PALETTE.w);
-  slice(ctx, 19, 28, 11, 17);
+function drawBack({ base, slice: tones, tile, ink }) {
+  const [c, ctx] = blank(PALETTE[base]);
+  if (tones) {
+    slice(ctx, 19, 28, 11, 17, tones);
+    return c;
+  }
+  // Motivo ripetuto dentro una cornice.
+  const grid = parse(tile);
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) {
+    stamp(ctx, grid, 7 + col * 9, 7 + row * 9, INK);
+    stamp(ctx, grid, 6 + col * 9, 6 + row * 9, ink);
+  }
+  return c;
+}
+
+// Disegno a lettere di 14x14 (vedi looks.js), con il contorno scuro.
+function painted(art, bg) {
+  const [c, ctx] = canvas(16, 16);
+  if (bg) rounded(ctx, 0, 0, 16, 16, bg);
+  const rows = art.split('|').map((r) => (r.length === 7 ? r + [...r].reverse().join('') : r));
+  for (const pass of bg ? [1] : [0, 1]) rows.forEach((r, y) => [...r].forEach((ch, x) => {
+    if (ch === '.') return;
+    ctx.fillStyle = pass ? INKS[ch] : INK;
+    if (pass) ctx.fillRect(x + 1, y + 1, 1, 1);
+    else ctx.fillRect(x, y, 3, 3);
+  }));
+  return c;
+}
+
+function drawFruit(name) {
+  const [c, ctx] = canvas(16, 16);
+  const skin = FRUITS[name], dark = { y: 'Y', o: 'O', g: 'G', p: 'P', r: 'R', G: 'T' }[skin];
+  rounded(ctx, 0, 0, 16, 16, '#33304f');
+  const long = name === 'Limone' || name === 'Cedro' ? 1.2 : 1;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (Math.hypot((x - 7.5) / long, (y - 9)) > 5.4) continue;
+    ctx.fillStyle = INKS[x + y > 20 || y > 12 ? dark : skin];
+    ctx.fillRect(x, y, 1, 1);
+  }
+  const dot = (color, ...spots) => { ctx.fillStyle = INKS[color]; for (const s of spots) ctx.fillRect(...s); };
+  dot('n', [8, 2, 1, 2]);
+  dot('g', [9, 1, 4, 2], [10, 3, 2, 1]);
+  dot('k', [5, 7, 1, 3], [10, 7, 1, 3], [7, 11, 2, 1]);
+  dot('w', [4, 5, 2, 1]);
   return c;
 }
 
@@ -343,13 +410,18 @@ export const cardImage = (card, dim = false) =>
     }
     return c;
   });
-export const backImage = () => cached('back', () => drawBack());
+export const backImage = (name) => cached('back' + (BACKS[name] ? name : 'arancia'), () => drawBack(BACKS[name] ?? BACKS.arancia));
+
+export const avatarImage = (name) =>
+  cached('avatar' + name, () => (FRUITS[name] ? drawFruit(name) : painted((AVATARS[name] ?? AVATARS.gatto).art, (AVATARS[name] ?? AVATARS.gatto).bg)));
+export const reactionImage = (k) => cached('reaction' + k, () => painted(REACTIONS[k].art));
 
 // Carta in miniatura, per le mani degli altri: dorso o faccia.
-export const miniImage = (card) =>
-  cached('mini' + (card ? card.color : ''), () => {
+export const miniImage = (card, back) =>
+  cached('mini' + (card ? card.color : (BACKS[back] ? back : 'arancia') + 'back'), () => {
     const [c, ctx] = canvas(11, 16);
-    const { base, light } = PALETTE[card?.color ?? 'w'];
+    const style = BACKS[back] ?? BACKS.arancia;
+    const { base, light } = PALETTE[card?.color ?? style.base];
     ctx.fillStyle = INK;
     ctx.fillRect(1, 0, 9, 16);
     ctx.fillRect(0, 1, 11, 14);
@@ -357,11 +429,11 @@ export const miniImage = (card) =>
     ctx.fillRect(1, 1, 9, 14);
     ctx.fillStyle = base;
     ctx.fillRect(2, 2, 7, 12);
-    ctx.fillStyle = card ? light : PALETTE.o.base;
+    ctx.fillStyle = card ? light : (style.slice?.[0] ?? style.ink);
     ctx.fillRect(4, 4, 3, 8);
     ctx.fillRect(3, 5, 5, 6);
     if (!card) {
-      ctx.fillStyle = PALETTE.r.base;
+      ctx.fillStyle = style.slice?.[2] ?? base;
       ctx.fillRect(4, 6, 3, 4);
     }
     return c;

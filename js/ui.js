@@ -1,8 +1,10 @@
 // Schermate fuori dalla partita, finestre e pezzi comuni dell'interfaccia.
 import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
 import { TIMES } from './room.js';
-import { mood, startBackground, startParticles } from './fx.js';
-import { cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage } from './sprites.js';
+import { calm, mood, startBackground, startParticles } from './fx.js';
+import { avatarImage, backImage, cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage, reactionImage } from './sprites.js';
+import { AVATARS, BACKS, REACTIONS } from './looks.js';
+import { favourite, goalOf, GOALS, profile, setLook, unlocked } from './profile.js';
 import { MAX_PLAYERS } from './engine.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -17,6 +19,12 @@ export function el(tag, className, text) {
 export function cardEl(card, tag = 'span') {
   const e = el(tag, card.color === 'w' ? 'card wild' : 'card');
   e.style.backgroundImage = cardImage(card);
+  return e;
+}
+
+export function avatarEl(name, tag = 'i') {
+  const e = el(tag, 'avatar');
+  e.style.backgroundImage = avatarImage(name);
   return e;
 }
 
@@ -164,6 +172,7 @@ export function playerList(list, { room, you }, { isHost, kick }) {
     ...room.players.map((p, i) => {
       const li = el('li');
       if (teams) li.append(el('span', `tag ${i % 2 ? 'b' : 'a'}`, i % 2 ? 'B' : 'A'));
+      li.append(avatarEl(p.avatar));
       const who = el('span', 'who', p.name + ' ');
       const tag = p.id === you ? 'tu' : p.bot ? 'computer' : !p.on ? 'non collegato' : p.host ? 'ospita' : '';
       if (tag) who.append(el('small', '', `(${tag})`));
@@ -237,6 +246,13 @@ export function prepare(edition) {
   idle(step);
 }
 
+// Dopo un cambio di colori le carte vanno ridisegnate.
+export function repaint() {
+  preparing = drawnOptions = null;
+  $('fan').replaceChildren();
+  drawFan();
+}
+
 let drawnOptions;
 function renderEditions(opts, ctx) {
   const key = JSON.stringify([opts, ctx.isHost]);
@@ -297,6 +313,120 @@ function renderEditions(opts, ctx) {
     label.append(input, words);
     box.append(label);
   }
+}
+
+// ---------- Personaggio, traguardi, reazioni ----------
+
+// changed: chiamata quando l'aspetto cambia.
+export function renderLook(changed) {
+  $('my-look').style.backgroundImage = avatarImage(profile.avatar);
+  const tell = (text) => ($('look-text').textContent = text);
+  const fill = (box, kind, all, image) => box.replaceChildren(...Object.entries(all).filter(([, x]) => !x.soon).map(([id, { name }]) => {
+    const open = unlocked(kind, id);
+    const b = el('button', kind === 'avatar' ? 'avatar' : 'card');
+    b.type = 'button';
+    b.style.backgroundImage = image(id);
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', profile[kind] === id);
+    b.setAttribute('aria-label', open ? name : `${name}, da sbloccare`);
+    b.classList.toggle('locked', !open);
+    b.addEventListener('click', () => {
+      if (!open) {
+        const goal = goalOf(kind, id)[1];
+        return tell(`${name}: ${goal.text.toLowerCase()} per sbloccarlo (${Math.min(goal.goal, goal.now(profile.stats))}/${goal.goal}).`);
+      }
+      setLook(kind, id);
+      renderLook(changed);
+      tell(`${name}: scelto!`);
+      box.children[Object.keys(all).indexOf(id)].focus();
+      changed();
+    });
+    return b;
+  }));
+  fill($('look-avatars'), 'avatar', AVATARS, avatarImage);
+  fill($('look-backs'), 'back', BACKS, backImage);
+  tell('Quelli scuri si sbloccano con i traguardi. Toccali per sapere come.');
+}
+
+export function renderStats() {
+  const s = profile.stats;
+  const [top] = Object.entries(s.byCard).sort(([, a], [, b]) => b - a)[0] ?? [];
+  const rows = [
+    ['Partite', s.games], ['Vittorie', s.games ? `${s.wins} (${Math.round((s.wins / s.games) * 100)}%)` : 0],
+    ['Vittorie di fila', s.streak], ['Serie migliore', s.best],
+    ['Carte giocate', s.cards], ['Carte pescate', s.drawn],
+    ['Carta più giocata', top === undefined ? '-' : (CARD_NAMES[top] ?? top)], ['Versione preferita', favourite() ?? '-'],
+  ];
+  $('stats-numbers').replaceChildren(...rows.map(([label, value]) => {
+    const div = el('div');
+    div.append(el('dt', '', label), el('dd', '', value));
+    return div;
+  }));
+  $('stats-goals').replaceChildren(...Object.entries(GOALS).map(([id, g]) => {
+    const done = profile.done.includes(id);
+    const li = el('li', done ? 'done' : '');
+    const prize = g.avatar ? avatarEl(g.avatar) : el('i', 'card');
+    if (g.back) prize.style.backgroundImage = backImage(g.back);
+    const now = Math.min(g.goal, g.now(s));
+    const words = el('span');
+    words.append(el('b', '', g.name), el('span', '', g.text));
+    const bar = el('span', 'bar');
+    bar.append(el('i'));
+    bar.firstChild.style.width = `${(done ? 1 : now / g.goal) * 100}%`;
+    words.append(bar);
+    li.append(prize, words, el('small', '', done ? 'Fatto!' : `${now}/${g.goal}`));
+    return li;
+  }));
+}
+
+// Pannello delle reazioni: si apre dal pulsante e si chiude dopo la scelta.
+export function initSays(send) {
+  const box = $('says'), button = $('say');
+  const toggle = (on) => {
+    box.hidden = !on;
+    button.setAttribute('aria-expanded', on);
+  };
+  button.firstElementChild.style.backgroundImage = reactionImage(0);
+  button.addEventListener('click', () => {
+    if (!box.children.length) {
+      box.append(...REACTIONS.map((r, k) => {
+        const b = el('button', r.art ? 'icon' : 'btn dark', r.text);
+        b.type = 'button';
+        if (r.art) {
+          b.style.backgroundImage = reactionImage(k);
+          b.setAttribute('aria-label', r.name);
+        }
+        b.addEventListener('click', () => {
+          toggle(false);
+          send(k);
+        });
+        return b;
+      }));
+    }
+    toggle(box.hidden);
+  });
+  addEventListener('pointerdown', (e) => !box.hidden && !e.target.closest('#says, #say') && toggle(false));
+}
+
+// Fumetto sopra un giocatore. Uno solo per volta a testa.
+const bubbles = new Map();
+export function bubble(id, rect, k) {
+  if (!rect || document.hidden) return;
+  bubbles.get(id)?.remove();
+  const { art, text } = REACTIONS[k];
+  const e = el('div', art ? 'bubble icon' : 'bubble well', text);
+  if (art) e.style.backgroundImage = reactionImage(k);
+  document.body.append(e);
+  bubbles.set(id, e);
+  const x = Math.max(6, Math.min(innerWidth - e.offsetWidth - 6, rect.x + rect.width / 2 - e.offsetWidth / 2));
+  const y = Math.max(6, rect.y + rect.height / 2 - e.offsetHeight / 2);
+  const at = (dy, s) => `translate(${x}px, ${y + dy}px) scale(${s})`;
+  e.style.transform = at(0, 1);
+  if (!calm()) e.animate([{ transform: at(14, 0.3) }, { transform: at(-5, 1.25), offset: 0.08 }, { transform: at(0, 1), offset: 0.14 }, { transform: at(0, 1), opacity: 1, offset: 0.9 }, { transform: at(-14, 0.8), opacity: 0 }], { duration: 2400 });
+  setTimeout(() => {
+    e.remove();
+    if (bubbles.get(id) === e) bubbles.delete(id);
+  }, 2380);
 }
 
 // ---------- Suggerimenti ----------

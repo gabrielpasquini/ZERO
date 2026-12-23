@@ -4,7 +4,7 @@ import { animate, burst, calm, confetti, isLite, mood, pop, popup, quiet, shake,
 import { backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
 import { sound } from './sound.js';
 import { draggable, dragging, targetOf } from './drag.js';
-import { $, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, show, showTip } from './ui.js';
+import { $, avatarEl, bubble, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
 const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
@@ -23,6 +23,11 @@ let turnRoom = 0;
 let ringKey = ''; // ultima disposizione del cerchio
 let seatsKey = ''; // ultimo contenuto dei posti
 let api = null; // funzioni di main.js
+let people = new Map(); // id giocatore -> nome, aspetto
+
+const personAt = (seat, v = shown) => people.get(v?.players[seat]?.id);
+const backOf = (seat) => backImage(personAt(seat)?.back);
+const myBack = () => backOf(shown?.seat);
 
 export function resetGame() {
   shown = askShown = handPick = pilePick = enterFrom = null;
@@ -36,6 +41,21 @@ export function resetGame() {
   ringKey = seatsKey = '';
   track.points = [];
   for (const id of ['hand', 'opponents', 'piles', 'log']) $(id).replaceChildren();
+}
+
+// Reazione di un giocatore: un fumetto sul suo posto.
+export function showSay(id, k) {
+  if ($('game').hidden || !shown) return;
+  const seat = shown.players.findIndex((p) => p.id === id);
+  bubble(id, seat < 0 || !seatEl(seat) ? rectOf($('table')) : seat === shown.seat ? rectOf($('say')) : seatRect(seat), k);
+  sound('hover');
+}
+
+// Ridisegna tutto con lo stesso stato, per esempio dopo aver cambiato i colori.
+export function redraw(state, ctx) {
+  if (!shown || running) return;
+  resetGame();
+  renderGame(state, ctx);
 }
 
 export function renderGame(state, ctx) {
@@ -60,6 +80,7 @@ async function run() {
     // Se siamo rimasti indietro si salta alle ultime mosse.
     const live = !fresh && v.seq === shown.seq + 1 && queue.length < 3 && !document.hidden;
     const names = nameOf(state);
+    people = new Map(state.room.players.map((p) => [p.id, p]));
     if (!fresh && v.seq !== shown.seq) addLog(v, names);
     try {
       if (live) await play(state, names);
@@ -246,7 +267,7 @@ async function play({ game: v }, name) {
         if (mine) break; // le carte entrano nella mano al prossimo disegno
         for (let i = 0; i < Math.min(e.n, 8); i++) {
           setTimeout(() => sound('draw'), i * 70);
-          fly(backImage(), rectOf($('deck')), at, { delay: i * 70 });
+          fly(myBack(), rectOf($('deck')), at, { delay: i * 70 });
         }
         await wait(280 + Math.min(e.n, 8) * 70);
         break;
@@ -288,8 +309,8 @@ async function play({ game: v }, name) {
         if (e.type === 'swap') popup(LABELS.swap, rectOf($('table')), GOLD);
         sound('draw');
         for (let i = 0; i < (e.type === 'passcard' ? 1 : 3); i++) {
-          fly(backImage(), seatRect(a), seatRect(b), { delay: i * 60, ms: 420 });
-          if (e.type !== 'share') fly(backImage(), seatRect(b), seatRect(a), { delay: i * 60, ms: 420 });
+          fly(backOf(a), seatRect(a), seatRect(b), { delay: i * 60, ms: 420 });
+          if (e.type !== 'share') fly(backOf(b), seatRect(b), seatRect(a), { delay: i * 60, ms: 420 });
         }
         await wait(560);
         break;
@@ -300,7 +321,7 @@ async function play({ game: v }, name) {
         seats.forEach((s, k) => {
           const to = seats[(k + v.dir + seats.length) % seats.length];
           if (to === v.seat) enterFrom = seatRect(s);
-          for (let i = 0; i < 3; i++) fly(backImage(), seatRect(s), seatRect(to), { delay: i * 60, ms: 420 });
+          for (let i = 0; i < 3; i++) fly(backOf(s), seatRect(s), seatRect(to), { delay: i * 60, ms: 420 });
         });
         sound('draw');
         await wait(560);
@@ -437,7 +458,7 @@ function draw(state, ctx, fresh, name) {
   // Tavolo
   const deck = $('deck');
   if (v.deckBack) deck.style.backgroundImage = cardEl(v.deckBack).style.backgroundImage;
-  else deck.style.backgroundImage = backImage();
+  else deck.style.backgroundImage = backImage(personAt(v.seat, v)?.back);
   deck.disabled = !v.canDraw;
   deck.classList.toggle('hint', v.canDraw && !v.hand.some((c) => c.ok));
   drawPiles(v);
@@ -697,7 +718,7 @@ export function fitRing(v = shown) {
         // Di lato solo se c'è posto prima del bordo.
         const side = !fixed.includes(b) || Math.abs(b.x) + b.w / 2 + a.w <= W / 2;
         const axis = ox < oy && side ? 'x' : 'y';
-        const push = Math.min(ox, oy) * (Math.sign(a[axis] - b[axis]) || -1);
+        const push = Math.min(ox, oy) * (Math.sign(Math.round(a[axis] - b[axis])) || (fixed.includes(b) ? 1 : -1)); // a pari altezza del mazzo si scende, dove c'è posto
         if (fixed.includes(b)) a[axis] += push;
         else {
           a[axis] += push / 2;
@@ -751,7 +772,7 @@ function drawOpponents({ room, game: v }, name, ctx) {
   const n = v.players.length;
   const seats = Array.from({ length: v.seat < 0 ? n : n - 1 }, (_, i) => (Math.max(v.seat, -1) + 1 + i) % n);
   // Si ricostruisce solo se è cambiato qualcosa.
-  const key = JSON.stringify([v.seat, v.turn, v.ask?.waiting, v.winners, v.players, room.players.map((p) => [p.name, p.on])]);
+  const key = JSON.stringify([v.seat, v.turn, v.ask?.waiting, v.winners, v.players, room.players.map((p) => [p.name, p.on, p.avatar, p.back])]);
   if (key === seatsKey) return;
   seatsKey = key;
   ringKey = ''; // i riquadri nuovi vanno rimessi al loro posto, anche se le misure non cambiano
@@ -770,7 +791,7 @@ function drawOpponents({ room, game: v }, name, ctx) {
       const k = Math.min(g.count, 8);
       for (let i = 0; i < k; i++) {
         const c = el('i');
-        c.style.backgroundImage = miniImage(g.backs?.[i]);
+        c.style.backgroundImage = miniImage(g.backs?.[i], byId.get(g.id)?.back);
         c.style.transform = `translate(calc(${(i - (k - 1) / 2) * 3} * var(--p)), calc(${Math.round(Math.abs(i - (k - 1) / 2) / 2.5)} * var(--p)))`;
         fan.append(c);
       }
@@ -784,7 +805,9 @@ function drawOpponents({ room, game: v }, name, ctx) {
         i.style.backgroundImage = markImage('power');
         label.append(i);
       }
-      li.append(fan, label);
+      const top = el('span', 'top');
+      top.append(avatarEl(byId.get(g.id)?.avatar), fan);
+      li.append(top, label);
       const badge = g.out && !v.rules.teams ? 'Fuori' : g.called && g.count === 1 ? 'ULTIMA!' : g.linked ? 'Incatenato' : '';
       if (badge) li.append(el('span', 'badge', badge));
       if (g.exposed && v.seat >= 0 && !v.winners && !v.players[v.seat].out) {

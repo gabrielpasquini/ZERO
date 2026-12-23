@@ -68,3 +68,17 @@ test('una stanza chiusa non riporta nessuno in partita quando gli ospiti si scol
   room.onLeave(conn);
   assert.equal(seen.length, before);
 });
+
+test('aspetto e reazioni: solo valori esistenti, e niente raffiche', () => {
+  const seen = [];
+  const room = new Room({ send: (_, m) => seen.push(m), drop() {}, onSave() {}, onLocal() {}, hostName: 'Io', look: { avatar: 'constructor', back: 7 } });
+  assert.deepEqual([room.host.avatar, room.host.back], ['gatto', 'arancia']);
+  const conn = {};
+  room.join(conn, { name: 'Tu', look: { avatar: 'volpe', back: 'lime' } });
+  assert.equal(room.players[1].avatar, 'volpe');
+  room.onMessage(conn, { t: 'look' });
+  assert.equal(room.players[1].avatar, 'gatto');
+  for (const k of ['0', -1, 999, 1.5, null, 3, 4]) room.onMessage(conn, { t: 'say', k });
+  assert.deepEqual(seen.filter((m) => m.t === 'say').map((m) => m.k), [3]);
+  room.close();
+});

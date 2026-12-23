@@ -1,9 +1,11 @@
 import { cleanCode, CODE_LENGTH, joinRoom, loadPeer, openRoom } from './net.js';
 import { cleanName, Room } from './room.js';
 import { calm, isLite, setLite } from './fx.js';
+import { follow, look } from './profile.js';
+import { setBigSuits } from './sprites.js';
 import { isOn, sound, toggle } from './sound.js';
-import { colorOptions, fitHand, fitRing, letGoAll, pickPile, playerOptions, renderGame, resetGame } from './table.js';
-import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initUi, inviteUrl, openDialog, playerList, renderRoom, show, showRules, toast } from './ui.js';
+import { colorOptions, fitHand, fitRing, letGoAll, pickPile, playerOptions, redraw, renderGame, resetGame, showSay } from './table.js';
+import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initSays, initUi, inviteUrl, openDialog, playerList, renderLook, renderRoom, renderStats, repaint, show, showRules, toast } from './ui.js';
 
 const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
 const TOKEN_KEY = 'zero-posto-'; // posto occupato in una stanza altrui
@@ -67,6 +69,12 @@ function render(next) {
   if (next.clock) next.clock.end = performance.now() + next.clock.left;
   if (next.late !== undefined && next.late === next.game?.seat) toast('Tempo scaduto!');
   state = next;
+  const goals = follow(state).map((g) => `Traguardo: ${g.name}!`);
+  // Alla fine della partita si leggono con la classifica, senza rovinare la sorpresa.
+  if (state.room.phase !== 'end') {
+    $('end-goals').textContent = '';
+    if (goals.length) toast(goals.join(' '));
+  } else if (goals.length) $('end-goals').textContent = goals.join(' ');
   if (state.game) renderGame(state, ctx);
   else {
     resetGame();
@@ -123,6 +131,7 @@ async function host(saved) {
   room = new Room({
     saved,
     hostName: $('name').value,
+    look: look(),
     send: net.send,
     drop: net.drop,
     onLocal: (msg) => (msg.t === 'state' ? render(msg) : onNotice(msg)),
@@ -131,6 +140,8 @@ async function host(saved) {
   room.code = net.code;
   mine.room = room;
   mine.act = (a) => room.act(room.host, a);
+  mine.say = (k) => room.say(room.host, k);
+  mine.look = (l) => room.setLook(room.host, l);
   mine.leave = () => {
     room.close();
     net.close();
@@ -158,7 +169,7 @@ function join(code) {
   session = mine;
   history.replaceState(null, '', '#' + code);
   const link = joinRoom(code, {
-    hello: () => ({ name: $('name').value, token, takeover }),
+    hello: () => ({ name: $('name').value, token, takeover, look: look() }),
     onMessage(msg) {
       if (session !== mine) return;
       if (msg.t === 'state') {
@@ -180,6 +191,8 @@ function join(code) {
     },
   });
   mine.act = (a) => link.send({ t: 'act', a });
+  mine.say = (k) => link.send({ t: 'say', k });
+  mine.look = (l) => link.send({ t: 'look', look: l });
   mine.leave = () => {
     link.stop();
     sessionStorage.removeItem(key);
@@ -188,6 +201,7 @@ function join(code) {
 }
 
 function onNotice(msg) {
+  if (msg.t === 'say' && (hearing || msg.id === state?.you)) return showSay(msg.id, msg.k);
   if (msg.t !== 'error') return;
   sentAt = -1;
   letGoAll();
@@ -285,7 +299,27 @@ on('draw', () => {
 on('call', () => state.game.canCall && ctx.act({ type: 'call' }));
 on('chooser-cancel', cancelChoice);
 
+// Reazioni degli altri: si possono spegnere.
+let hearing = localStorage.getItem('zero-reazioni') !== '0';
+on('hear', () => {
+  hearing = !hearing;
+  localStorage.setItem('zero-reazioni', hearing ? '1' : '0');
+  labels();
+});
+let blind = localStorage.getItem('zero-daltonici') === '1';
+on('blind', () => {
+  blind = !blind;
+  localStorage.setItem('zero-daltonici', blind ? '1' : '0');
+  setBigSuits(blind);
+  repaint();
+  if (state?.game) redraw(state, ctx);
+  else if (state) renderRoom(state, ctx);
+  labels();
+});
+
 const labels = () => {
+  $('blind').textContent = `Simboli per daltonici: ${blind ? 'sì' : 'no'}`;
+  $('hear').textContent = `Reazioni degli altri: ${hearing ? 'sì' : 'no'}`;
   for (const b of document.querySelectorAll('[data-toggle]')) {
     const what = b.dataset.toggle;
     b.textContent = `${what === 'fx' ? 'Suoni' : 'Musica'}: ${isOn(what) ? 'sì' : 'no'}`;
@@ -309,9 +343,15 @@ on('crt', () => {
 on('open-menu', () => {
   $('menu-code').textContent = state.room.code;
   playerList($('menu-players'), state, ctx);
-  labels();
   openDialog('menu');
 });
+on('my-look', () => document.querySelector('[data-open=look]').click());
+document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.open === 'stats') renderStats();
+  if (b.dataset.open === 'look') renderLook(lookChanged);
+  openDialog(b.dataset.open);
+}));
+const lookChanged = () => session?.look?.(look());
 on('to-edition', () => document.querySelector('.choose').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }));
 on('edition-rules', () => showRules(state.room.opts.edition, state.room.opts, true));
 on('open-rules', () => {
@@ -333,7 +373,10 @@ addEventListener('resize', () => {
 // Le righe da vecchio schermo coprono tutta la pagina: sui telefoni si accendono solo su richiesta.
 document.body.classList.toggle('crt', (localStorage.getItem('zero-crt') ?? (matchMedia('(pointer: coarse)').matches ? '0' : '1')) === '1');
 if (localStorage.getItem('zero-moto')) setLite(localStorage.getItem('zero-moto') === '0', true);
+setBigSuits(blind);
 initUi();
+renderLook(lookChanged);
+initSays((k) => session?.say?.(k));
 labels();
 $('name').value = localStorage.getItem('zero-nome') ?? '';
 
