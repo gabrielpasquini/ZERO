@@ -36,6 +36,7 @@ export const GOALS = {
   master: { name: 'Mille trucchi', text: 'Vinci in 6 versioni diverse', goal: 6, now: wonIn, avatar: 'mago' },
   comeback: { name: 'Risorgere', text: 'Vinci dopo aver avuto 15 carte in mano', goal: 1, now: (s) => s.comeback, avatar: 'teschio' },
   specials: { name: 'Cattiveria', text: 'Gioca 100 carte speciali', goal: 100, now: (s) => s.specials, back: 'teschi' },
+  fools: { name: 'Tutto matto', text: 'Vinci una partita nella versione Matti', goal: 1, now: (s) => s.byEdition.fools?.[1] ?? 0, avatar: 'giullare' },
   cup: { name: 'Sul podio', text: 'Vinci un torneo', goal: 1, now: (s) => s.cups, back: 'corona' },
 };
 export const goalOf = (kind, name) => Object.entries(GOALS).find(([, g]) => g[kind] === name);

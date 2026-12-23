@@ -1,6 +1,6 @@
 // Tutta la grafica è disegnata qui, pixel per pixel, e ingrandita dal CSS senza sfumature.
 // I disegni si rileggono subito dopo: tenerli fuori dalla scheda video è molto più rapido.
-import { AVATARS, BACKS, FRUITS, INKS, REACTIONS } from './looks.js';
+import { AVATARS, BACKS, FOOL_ART, FRUITS, INKS, REACTIONS } from './looks.js';
 
 const CPU = { willReadFrequently: true };
 
@@ -187,6 +187,14 @@ const ICONS = {
   rain2: (d) => { drop(d); d.text('2', 1, 10.5, 13, false); },
 };
 ICONS.wdare = ICONS.dare;
+// Cappello a sonagli
+ICONS.fool = (d) => {
+  for (const [x, y] of [[2, 9], [10, 2], [18, 9]]) {
+    d.line(x, y, 10, 14, 5);
+    d.disc(x, y, 2.4);
+  }
+  d.rect(3, 16, 15, 4);
+};
 
 function canvas(w, h) {
   const c = document.createElement('canvas');
@@ -414,6 +422,18 @@ export const backImage = (name) => cached('back' + (BACKS[name] ? name : 'aranci
 
 export const avatarImage = (name) =>
   cached('avatar' + name, () => (FRUITS[name] ? drawFruit(name) : painted((AVATARS[name] ?? AVATARS.gatto).art, (AVATARS[name] ?? AVATARS.gatto).bg)));
+// Un matto: figurina quadrata, o carta intera.
+export const foolImage = (name, color) => cached('fool' + name, () => painted(FOOL_ART[name], PALETTE[color].dark));
+export const foolCard = (name, color) =>
+  cached('foolcard' + name, () => {
+    const [c, ctx] = blank(PALETTE[color]);
+    ctx.fillStyle = CREAM;
+    ctx.fillRect(4, 13, 30, 30);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(painted(FOOL_ART[name], PALETTE.w.base), 1, 1, 14, 14, 5, 14, 28, 28);
+    for (const y of [5, 46]) stamp(ctx, parse('#...#...#|##.###.##|#########|#########'), 14, y, PALETTE.y.light);
+    return c;
+  });
 export const reactionImage = (k) => cached('reaction' + k, () => painted(REACTIONS[k].art));
 
 // Carta in miniatura, per le mani degli altri: dorso o faccia.

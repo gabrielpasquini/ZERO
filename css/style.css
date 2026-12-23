@@ -123,6 +123,7 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 #editions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(3 * var(--u)); }
 .edition { --f: var(--f-well); display: flex; align-items: center; gap: 6px; text-align: left; padding: 0; background: none; color: var(--text); font: 400 var(--body)/.85 Jersey, monospace; cursor: pointer; }
 .edition .card { --card-w: 38px; --card-h: 56px; }
+[data-edition=fools] { grid-column: 1 / -1; flex-direction: row !important; justify-content: center; gap: 14px; }
 .edition:hover:not(:disabled) { filter: brightness(1.2); }
 .edition[aria-checked=true] { --f: var(--f-chosen); color: var(--gold); }
 .edition:disabled { cursor: default; }
@@ -270,6 +271,8 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .actions .btn { width: auto; min-width: 100px; }
 #me { display: flex; align-items: center; gap: 6px; }
 #me:empty { display: none; }
+.fool { flex: none; width: calc(16 * var(--u)); height: calc(16 * var(--u)); padding: 0; border: 0; background: 0 0 / 100% 100%; }
+#me .fool { width: 48px; height: 48px; cursor: help; }
 #me i { width: calc(10 * var(--p)); height: calc(11 * var(--p)); background: 0 0 / 100% 100%; }
 
 #chooser { position: absolute; z-index: 8; left: 50%; bottom: 200px; width: min(calc(100% - 16px), 460px); max-height: 64dvh; overflow: auto; transform: translateX(-50%); animation: rise .2s steps(5); }
@@ -277,6 +280,14 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 #chooser-text:empty { display: none; }
 #chooser-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: calc(5 * var(--u)); }
 #chooser-options .btn { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#chooser.wide { bottom: 74px; max-height: calc(100dvh - 90px); }
+#chooser.wide > * + * { margin-top: calc(5 * var(--u)); }
+#chooser.wide #chooser-options { grid-template-columns: 1fr; }
+#chooser.wide .btn { justify-content: flex-start; text-align: left; padding-block: calc(2 * var(--u)); }
+#chooser.wide .card { --card-w: 57px; --card-h: 84px; }
+@media (max-width: 480px) { #chooser.wide .card { --card-w: 38px; --card-h: 56px; } }
+#chooser.wide small { display: block; font-size: inherit; color: var(--text); line-height: .9; margin-top: calc(2 * var(--u)); }
+#chooser.wide .btn > span { color: var(--gold); }
 #chooser-options .btn[aria-pressed=true] { --f: var(--f-red) !important; }
 
 #wheel { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgb(10 12 20 / .6); text-align: center; }
@@ -308,11 +319,12 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
   #chooser { left: calc(50% + 154px); bottom: 300px; }
 }
 @media (max-width: 380px) { .crowd .opp .name > span { max-width: 52px !important; } }
+@media (max-width: 899px) { .fool-name { display: none; } }
 @media (max-width: 480px) {
   #banner b { white-space: normal; } #banner small { display: none; }
   #side:has(#stat-pending:not([hidden])) #banner { display: none; }
 }
-@media (max-width: 899px) { .crowd .opp .avatar { display: none; } .crowd .opp .name > span { max-width: 74px; } }
+@media (max-width: 899px) { .crowd .opp .avatar, .crowd .opp .fool { display: none; } .crowd .opp .name > span { max-width: 74px; } }
 @media (max-width: 899px) { .crowd #table { --card-w: 57px; --card-h: 84px; } }
 /* Schermi bassi: carte del tavolo più piccole, così resta posto per i giocatori */
 @media (max-width: 899px) and (max-height: 720px) { #table { --card-w: 57px; --card-h: 84px; } }
@@ -328,7 +340,11 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
   #table { --card-w: 57px; --card-h: 84px; }
   #mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
   .actions { flex-direction: column; justify-content: end; padding: 0; gap: 4px; } .actions .btn { min-width: 110px; min-height: 44px; }
-  #chooser { bottom: 6px; max-height: calc(100dvh - 12px); }
+  #chooser, #chooser.wide { bottom: 6px; max-height: calc(100dvh - 12px); }
+  #chooser.wide { width: calc(100% - 16px); }
+  #chooser.wide #chooser-options { grid-template-columns: repeat(3, 1fr); }
+  #chooser.wide .card { --card-w: 38px; --card-h: 56px; }
+  #chooser.wide .btn { flex-direction: column; justify-content: center; text-align: center; }
 }
 
 /* ---------- Finestre ---------- */

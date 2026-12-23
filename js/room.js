@@ -275,13 +275,14 @@ export class Room {
     if (seat !== undefined) {
       const p = this.playerAt(seat);
       this.deadline = p.bot ? null : { at: Date.now() + OFFLINE_DELAY + show, total: OFFLINE_DELAY };
-      const delay = p.bot ? 1100 + Math.random() * 700 : OFFLINE_DELAY;
+      const delay = p.bot ? (ask?.type === 'draft' ? 250 : 1100 + Math.random() * 700) : OFFLINE_DELAY;
       this.turnTimer = setTimeout(() => this.act(p, botMove(this.game, seat)), delay + show);
     } else if (this.opts.time) {
       const total = 1000 * (ask?.type === 'judge' ? Math.max(JUDGE_TIME, this.opts.time) : this.opts.time);
       // Chi rientra mentre il suo posto era del computer riparte con il tempo intero.
       if (!this.deadline || this.deadline.total !== total) this.deadline = { at: Date.now() + total + show, total };
-      this.turnTimer = setTimeout(() => this.timeUp(seats[0]), this.deadline.at - Date.now());
+      // Se devono rispondere in più di uno, il tempo scade per tutti insieme.
+      this.turnTimer = setTimeout(() => seats.forEach((i) => this.timeUp(i)), this.deadline.at - Date.now());
     } else this.deadline = null;
 
     // Ogni tanto un computer si accorge di chi ha dimenticato ULTIMA.

@@ -1,8 +1,8 @@
 // Schermate fuori dalla partita, finestre e pezzi comuni dell'interfaccia.
-import { CARD_NAMES, cardText, DARES, EDITIONS, OPTIONS, OPTION_TEXT } from './editions.js';
+import { CARD_NAMES, cardText, DARES, EDITIONS, FOOLS, OPTIONS, OPTION_TEXT } from './editions.js';
 import { CUPS, TIMES } from './room.js';
 import { calm, mood, startBackground, startParticles } from './fx.js';
-import { avatarImage, backImage, cardImage, COLOR_NAMES, drawLogo, drawQr, frameImage, homeImage, reactionImage } from './sprites.js';
+import { avatarImage, backImage, cardImage, COLOR_NAMES, drawLogo, drawQr, foolCard, foolImage, frameImage, homeImage, reactionImage } from './sprites.js';
 import { AVATARS, BACKS, REACTIONS } from './looks.js';
 import { favourite, goalOf, GOALS, profile, setLook, unlocked } from './profile.js';
 import { MAX_PLAYERS } from './engine.js';
@@ -27,6 +27,13 @@ export function avatarEl(name, tag = 'i') {
   e.style.backgroundImage = avatarImage(name);
   return e;
 }
+
+export function foolEl(name, { card = false, tag = 'i' } = {}) {
+  const e = el(tag, card ? 'card' : 'fool');
+  e.style.backgroundImage = (card ? foolCard : foolImage)(name, FOOLS[name].color);
+  return e;
+}
+export const likeText = (e) => (e.like ? `come ${e.like}` : 'solo su ZERO');
 
 export const cardName = (c) => `${CARD_NAMES[c.value] ?? c.value}${c.color === 'w' ? '' : ' ' + COLOR_NAMES[c.color].toLowerCase()}`;
 
@@ -143,9 +150,10 @@ export function showRules(edition, rules, onlyCards = false) {
   $('rules-time').hidden = !rules?.time;
   $('rules-time').replaceChildren(el('b', '', 'Il tempo. '), `Hai ${rules?.time} secondi per ogni mossa. Se scadono, peschi e il turno passa.`);
   $('rules-base').hidden = edition === 'classic' || edition === 'allwild';
-  $('rules-cards').replaceChildren(...sampleCards(edition).flatMap((c) => {
+  const fools = e.fixed?.fools ? Object.entries(FOOLS).map(([id, f]) => ({ fool: id, label: f.name, text: f.text })) : [];
+  $('rules-cards').replaceChildren(...[...sampleCards(edition), ...fools].flatMap((c) => {
     const dt = el('dt');
-    dt.append(cardEl(c));
+    dt.append(c.fool ? foolEl(c.fool, { card: true }) : cardEl(c));
     const dd = el('dd');
     dd.append(el('b', '', c.label + '. '), c.text);
     return [dt, dd];
@@ -294,7 +302,7 @@ function renderEditions(opts, ctx) {
   if (focused) $('editions').querySelector(`[data-edition="${focused}"]`)?.focus();
 
   const e = EDITIONS[opts.edition];
-  $('edition-name').replaceChildren(e.name + ' ', el('small', '', `come ${e.like}`));
+  $('edition-name').replaceChildren(e.name + ' ', el('small', '', likeText(e)));
   $('edition-text').textContent = e.text;
   $('to-edition').textContent = `Versione: ${e.name}`;
   $('edition-how').replaceChildren(...howList(e.how));
@@ -511,7 +519,7 @@ export function attachTip(e, content) {
 
 let closeChooser = null;
 
-// options: [{ label, value, color, icon, card }]. count: quante sceglierne.
+// options: [{ label, text, value, face, icon, fool }]. count: quante sceglierne.
 export function choose({ title, text = '', options, count = 1, cancel = true }) {
   closeChooser?.(null);
   return new Promise((resolve) => {
@@ -522,19 +530,22 @@ export function choose({ title, text = '', options, count = 1, cancel = true }) 
       resolve(value);
     };
     closeChooser = done;
+    $('chooser').classList.toggle('wide', options.some((o) => o.fool));
     $('chooser-title').textContent = title;
     $('chooser-text').textContent = text;
     $('chooser-options').replaceChildren(...options.map((o) => {
       const b = el('button', 'btn dark');
       b.type = 'button';
       if (o.face) b.style.setProperty('--f', o.face.startsWith('#') ? frameImage(o.face, { raised: true }) : o.face);
-      if (o.card) b.append(cardEl(o.card));
+      if (o.fool) b.append(foolEl(o.fool, { card: true }));
       if (o.icon) {
         const i = el('i', 'suit');
         i.style.backgroundImage = o.icon;
         b.append(i);
       }
-      b.append(el('span', '', o.label));
+      const words = el('span', '', o.label);
+      if (o.text) words.append(el('small', '', o.text));
+      b.append(words);
       b.addEventListener('click', () => {
         if (count === 1) return done(o.value);
         const at = picked.indexOf(o.value);

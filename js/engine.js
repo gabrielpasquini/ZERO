@@ -1,5 +1,5 @@
 // Regole di tutte le versioni. Nessun accesso a rete o DOM: gira solo sul dispositivo che ospita la stanza.
-import { DARES, DARK, EDITIONS, LIGHT, WHEEL } from './editions.js';
+import { DARES, DARK, EDITIONS, FOOLS, LIGHT, WHEEL } from './editions.js';
 
 export const HAND_SIZE = 7;
 export const MIN_PLAYERS = 2;
@@ -75,8 +75,19 @@ export function newGame(players, opts = {}, startSeat = 0, rng = Math.random) {
     s.piles.push({ cards: [card], color: face(s, card).color, load: 0, limit: newLimit(rng) });
   }
   if (rules.triple) light(s, rng);
+  if (rules.fools) {
+    // Prima di cominciare ognuno sceglie il suo matto tra tre.
+    const seats = s.players.map((_, i) => i);
+    s.ask = { type: 'draft', seats, answers: {}, offers: Object.fromEntries(seats.map((i) => [i, someFools(3, rng)])) };
+  }
   return s;
 }
+
+const someFools = (n, rng, except) => shuffle(Object.keys(FOOLS).filter((f) => f !== except), rng).slice(0, n);
+// Il giocatore ha questo matto?
+const isFool = (s, seat, name) => s.players[seat].fool === name;
+// Per il Camaleonte questi due colori sono uno solo.
+const PAIRS = { r: 'y', y: 'r' };
 
 const newLimit = (rng) => 4 + Math.floor(rng() * 6);
 
@@ -108,7 +119,10 @@ const partner = (s, seat) => (seat + 2) % 4;
 function matches(s, seat, f, pile) {
   const { color } = s.piles[pile];
   if (s.rules.allWild || f.color === 'w' || color === 'w') return true;
-  return f.color === color || f.value === topFace(s, pile).value;
+  const top = topFace(s, pile);
+  if (isFool(s, seat, 'camaleonte') && PAIRS[f.color] === color) return true;
+  if (isFool(s, seat, 'scala') && isNumber(f.value) && isNumber(top.value) && Math.abs(f.value - top.value) === 1) return true;
+  return f.color === color || f.value === top.value;
 }
 
 // Carta usata nel modo normale o, nella versione Flessibile, nel secondo modo.
@@ -355,6 +369,10 @@ class Turn {
     }
     const before = p.hand.length;
     const playable = (c) => s.piles.some((_, pile) => canPlay(s, seat, c, { pile })) || canPlay(s, seat, c, { flex: true });
+    if (isFool(s, seat, 'quadrifoglio')) {
+      const lucky = s.deck.findLastIndex(playable);
+      if (lucky >= 0) s.deck.push(...s.deck.splice(lucky, 1));
+    }
     if (s.rules.drawUntil) this.giveUntil(seat, (_, c) => playable(c));
     else this.give(seat, 1);
     const card = p.hand.length > before && !p.out ? p.hand.at(-1) : null;
@@ -432,6 +450,16 @@ class Turn {
       }
     }
 
+    // Matti che fanno scartare altre carte insieme a quella giocata.
+    const extra = isFool(s, seat, 'gemelli') && isNumber(u.value) ? p.hand.filter((c) => face(s, c).value === u.value)
+      : isFool(s, seat, 'giocoliere') && u.color === 'w' && p.hand.length > 1 ? [p.hand[Math.floor(this.rng() * p.hand.length)]] : [];
+    if (extra.length) {
+      p.hand = p.hand.filter((c) => !extra.includes(c));
+      pl.cards.splice(-1, 0, ...extra);
+      this.fool(seat);
+      this.emit('dump', { seat, n: extra.length });
+    }
+
     if (s.lit) return this.playTriple(seat, u, pile);
     if (this.emptied(seat)) return null;
     this.expose(seat);
@@ -441,6 +469,11 @@ class Turn {
       this.emit('recharge');
     }
     return null;
+  }
+
+  // Si vede quando un matto fa effetto.
+  fool(seat) {
+    this.emit('fool', { seat, fool: this.s.players[seat].fool });
   }
 
   // Effetto della carta e passaggio del turno.
@@ -465,7 +498,23 @@ class Turn {
         s.pendingMin = DRAWS[u.value];
         return this.goto(victim, seat);
       }
-      this.penalty(victim, DRAWS[u.value]);
+      let n = DRAWS[u.value];
+      if (s.rules.fools) {
+        if (isFool(s, seat, 'martello')) {
+          n++;
+          this.fool(seat);
+        }
+        if (isFool(s, victim, 'specchio') && this.rng() < 1 / 3) {
+          this.fool(victim);
+          this.penalty(seat, n);
+          return this.goto(victim, seat);
+        }
+        if (isFool(s, victim, 'scudo')) {
+          n = Math.ceil(n / 2);
+          this.fool(victim);
+        }
+      }
+      this.penalty(victim, n);
       return this.goto(after(s, victim), seat);
     }
 
@@ -473,6 +522,10 @@ class Turn {
       case 'rev':
         s.dir = -s.dir;
         this.emit('rev');
+        if (isFool(s, seat, 'trottola') && active(s).length > 2) {
+          this.fool(seat);
+          return this.goto(seat, seat);
+        }
         return this.goto(active(s).length === 2 ? seat : after(s, seat), seat);
       case 'revskip': {
         s.dir = -s.dir;
@@ -482,6 +535,18 @@ class Turn {
         return this.goto(after(s, skipped), seat);
       }
       case 'skip':
+        if (isFool(s, seat, 'ladro') && s.players[seat].hand.length > 1) {
+          const { hand } = s.players[seat];
+          s.players[next].hand.push(...hand.splice(Math.floor(this.rng() * hand.length), 1));
+          this.fool(seat);
+          this.emit('gave', { seat, to: next });
+          this.received(next);
+          this.expose(seat);
+        }
+        if (isFool(s, next, 'fantasma')) {
+          this.fool(next);
+          return this.goto(next, seat);
+        }
         this.emit('skip', { seat: next });
         return this.goto(after(s, next), seat);
       case 'skip2': {
@@ -563,10 +628,21 @@ class Turn {
       }
       case 'spin':
         return this.spin(seat);
+      case 'wild':
+        if (s.rules.fools) return this.question('fool', [seat], { by: seat, offers: { [seat]: [s.players[seat].fool, ...someFools(2, this.rng, s.players[seat].fool)] } });
+        break;
       case '7':
+        if (isFool(s, seat, 'vulcano')) {
+          this.fool(seat);
+          return everyone(1);
+        }
         if (s.rules.sevenZero) this.swap(seat, target);
         break;
       case '0':
+        if (isFool(s, seat, 'vulcano')) {
+          this.fool(seat);
+          return everyone(1);
+        }
         if (s.rules.sevenZero) this.rotate();
         break;
     }
@@ -681,6 +757,7 @@ class Turn {
     if (kind === 'color' && !colorsOf(s).includes(v)) return 'Scegli un colore';
     if (kind === 'target' && !others(s, seat).includes(v)) return 'Scegli un giocatore';
     if (kind === 'card' && !s.players[seat].hand.some((c) => c.id === v)) return 'Scegli una carta';
+    if (kind === 'fool' && !q.offers[seat].includes(v)) return 'Scegli un matto';
     if (kind === 'yesno' && typeof v !== 'boolean') return 'Scegli una risposta';
     if (kind === 'second' && v !== null && !s.players[seat].hand.some((c) => c.id === v && face(s, c).color === q.color)) return 'Scegli una carta dello stesso colore';
 
@@ -696,6 +773,17 @@ class Turn {
     const [seat] = q.seats;
     const { by } = q;
     switch (q.type) {
+      case 'draft':
+        for (const i of q.seats) s.players[i].fool = q.answers[i];
+        this.emit('fools');
+        return;
+      case 'fool':
+        if (v !== s.players[seat].fool) {
+          s.players[seat].fool = v;
+          this.fool(seat);
+          this.expose(seat); // il Fantasma non deve chiamare ULTIMA, gli altri sì
+        }
+        return this.goto(after(s, seat), by);
       case 'roulette':
         s.piles[0].color = v;
         this.emit('chose', { seat, color: v });
@@ -798,7 +886,7 @@ class Turn {
 
   expose(seat) {
     const p = this.s.players[seat];
-    if (p.hand.length === 1) p.exposed = !p.called;
+    if (p.hand.length === 1) p.exposed = !p.called && p.fool !== 'fantasma';
     else p.called = false;
   }
 
@@ -844,7 +932,7 @@ export function points(s) {
 
 export function canCall(s, seat) {
   const p = s.players[seat];
-  if (!p || p.called || p.out) return false;
+  if (!p || p.called || p.out || p.fool === 'fantasma') return false;
   return p.hand.length === 1 || (p.hand.length === 2 && s.turn === seat && !s.ask && p.hand.some((c) => s.piles.some((_, pile) => canPlay(s, seat, c, { pile })) || canPlay(s, seat, c, { flex: true })));
 }
 
@@ -855,7 +943,7 @@ export function canPass(s) {
 
 // Tipo di risposta richiesta da ogni domanda.
 export const askKind = (type) =>
-  ({ roulette: 'color', flipcolor: 'color', 'spin-choose': 'color', 'spin-discard': 'color', 'spin-swap': 'target', point: 'target', gift: 'target', passcard: 'card', second: 'second', dare: 'yesno', judge: 'yesno' })[type];
+  ({ roulette: 'color', flipcolor: 'color', 'spin-choose': 'color', 'spin-discard': 'color', 'spin-swap': 'target', point: 'target', gift: 'target', passcard: 'card', second: 'second', dare: 'yesno', judge: 'yesno', draft: 'fool', fool: 'fool' })[type];
 
 // Ciò che un giocatore può vedere: le mani altrui diventano solo un numero. seat -1 = spettatore.
 export function viewFor(s, seat) {
@@ -875,6 +963,7 @@ export function viewFor(s, seat) {
       out: p.out,
       power: s.rules.flex ? p.power : undefined,
       linked: !!s.link?.includes(i),
+      fool: p.fool,
       // Carte a due facce: gli altri vedono il retro, come al tavolo. Ordine mescolato per id del retro.
       backs: i !== seat && p.hand[0]?.faces
         ? p.hand.map((c) => c.faces[1 - s.side]).sort((a, b) => (a.color + a.value).localeCompare(b.color + b.value))
@@ -893,7 +982,7 @@ export function viewFor(s, seat) {
     canPass: mine && canPass(s),
     canCall: canCall(s, seat) || (!!s.rules.teams && seat >= 0 && s.players[partner(s, seat)].hand.length === 1 && canCall(s, partner(s, seat))),
     ask: q && {
-      type: q.type, kind: askKind(q.type), by: q.by, victim: q.victim, dare: q.dare, n: q.n, color: q.color,
+      type: q.type, kind: askKind(q.type), by: q.by, victim: q.victim, dare: q.dare, n: q.n, color: q.color, offers: q.offers?.[seat],
       waiting: q.seats.filter((i) => q.answers[i] === undefined),
     },
     deck: s.deck.length,
@@ -921,6 +1010,7 @@ export function botMove(s, seat, rng = Math.random) {
       target: () => (q.type === 'point' ? foes[Math.floor(rng() * foes.length)] : weakest),
       card: () => hand.reduce((a, b) => (count(b.color) < count(a.color) ? b : a)).id,
       second: () => hand.find((c) => c.color === q.color)?.id ?? null,
+      fool: () => q.offers[seat][q.type === 'fool' && rng() < 0.6 ? 0 : Math.floor(rng() * q.offers[seat].length)],
       yesno: () => q.type === 'judge', // il computer non fa le prove, ma è un giudice buono
     }[askKind(q.type)]();
     return { type: 'answer', value };

@@ -23,7 +23,7 @@ export const AVATARS = {
   ninja: { name: 'Ninja', bg: '#b9560f', art: '...SSSS|..SSSSS|.SSSSSS|SSSSSSS|rrrrrrr|RRRRRRR|Swwwwww|Swwkkww|Swwwwww|SSSSSSS|SSSSSSS|.SSSSSS|..SSSSS|...kkkk' },
   mago: { name: 'Mago', bg: '#23509a', art: '......v|.....vv|....vvv|...vvvy|...vvvv|..Vyyyy|vvvvvvv|.wwwwww|.wwkwww|.swkwwo|.ssssss|.sssskk|..sssss|....sss' },
   teschio: { name: 'Teschio', bg: '#3b4a50', art: '...wwww|..wwwww|.wwwwww|wwwwwww|wwkkkww|wwkrkww|wwkkkww|wwwwwwk|.wwwwwk|..wwwww|...wkwk|...wkwk|...wwww|....sss' },
-  giullare: { name: 'Giullare', soon: true, bg: '#246b4b', art: '.y.....|.rr...b|rrrr.bb|rrrrrbb|y.rrrbb|..yyyyy|.wwwwww|.wwkwww|.wBkwww|.wwwwwr|.wkwwwr|.wwkkkk|..wwwww|....www' },
+  giullare: { name: 'Giullare', bg: '#246b4b', art: '.y.....|.rr...b|rrrr.bb|rrrrrbb|y.rrrbb|..yyyyy|.wwwwww|.wwkwww|.wBkwww|.wwwwwr|.wkwwwr|.wwkkkk|..wwwww|....www' },
 };
 // I computer hanno nomi di agrumi e il frutto come personaggio.
 export const FRUITS = { Limone: 'y', Arancia: 'o', Cedro: 'g', Lime: 'g', Pompelmo: 'p', Mandarino: 'o', Bergamotto: 'y', Clementina: 'r', Chinotto: 'G' };
@@ -40,6 +40,22 @@ export const BACKS = {
   rombi: { name: 'Rombi', base: 'r', tile: '...#...|..###..|.#####.|#######|.#####.|..###..|...#...', ink: '#fbeecb' },
   teschi: { name: 'Teschi', base: 'w', tile: '.#####.|#######|#..#..#|#..#..#|###.###|.#####.|.#.#.#.', ink: '#fbeecb' },
   corona: { name: 'Corona', base: 'g', tile: '.......|#..#..#|##.#.##|#######|#######|.......|#######', ink: '#fccb52' },
+};
+
+// I matti (vedi FOOLS in editions.js). Le righe di 14 caratteri sono disegni interi.
+export const FOOL_ART = {
+  camaleonte: '....rrryyy....|..rrrrryyyyy..|.rrrrrryyyyyy.|.rrrwrryywyyy.|rrrrkrryykyyyy|rrrrrrryyyyyyy|rrrrrrryyyyyyy|rrrrrrryyyyyyy|rrkrrrryyyykyy|rrrkkkkkkkkyyy|.rrrrrryyyyyy.|.rrrrrryyyyyy.|..rrrrryyyyy..|....rrryyy....',
+  scala: '...........w..|..........www.|.........wwwww|...........w..|.........yyyyy|.........yyyyy|......yyyYYYYY|......yyyYYYYY|...yyyYYYYYYYY|...yyyYYYYYYYY|yyyYYYYYYYYYYY|yyyYYYYYYYYYYY|YYYYYYYYYYYYYY|YYYYYYYYYYYYYY',
+  gemelli: '..............|.wwwwww.......|.wrrrrw.......|.wrrrrw.wwwww.|.wrwwrw.wrrrw.|.wrrwrw.wrwrw.|.wrrwrw.wrwrw.|.wrrwrw.wrwrw.|.wrwwww.wrwrw.|.wrrrrw.wrwrw.|.wrrrrw.wrrrw.|.wwwwww.wrrrw.|........wwwww.|..............',
+  giocoliere: '.....rr|....rrw|....rrr|.....rr|.bb....|bbwb...|bbbb...|.bb..ww|....www|....wkw|w..wwww|wwwwwww|.wwwwww|...pppp',
+  scudo: 'ssss..s|sbbssss|sbbbbbw|sbbbbbw|sbbbbbw|swwwwww|swwwwww|sBBBBBw|sBBBBBw|.sBBBBw|.sBBBBw|..sBBBw|...sBBw|....sss',
+  specchio: '...yyyy|..yyttt|.yyttww|.yttwwt|.yttwtt|.yttttt|.yttttt|.yytttt|..yyttt|...yyyy|.....yy|.....YY|.....YY|.....YY',
+  martello: '..............|..sssssssss...|.sssssssssss..|.swwwwwwwwss..|.ssssssssssss.|.SSSSSSSSSSS..|..SSSSSSSSS...|......nn......|......nn......|......nN......|......nN......|......nN......|......nN......|......NN......',
+  ladro: '...SSSS|..SSSSS|.SSSSSS|.SSSSSS|.wwwwww|kkkkkkk|kkwwkkk|kkwkkkk|.kkkkkk|.wwwwww|.wwwkkk|..wwwww|..kwkwk|..wkwkw',
+  trottola: '......r|......r|.....rr|.....rr|.yyyyyy|yyyyyyy|rrrrrrr|rrrrrrr|.bbbbbb|..bbbbb|...yyyy|....yyy|.....ss|......s',
+  quadrifoglio: '...gg..|..gggg.|..ggggg|.gggggg|ggggggg|gggGGgG|.ggggGG|.gggGgG|ggggGgg|ggggggg|.ggg.GG|..g...G|......G|......G',
+  vulcano: '...o...|.o...yo|....oyy|..o..yy|.....oy|....rrr|....rro|...nrro|...nnrn|..nnnrn|..nnnnn|.nnnnnn|NNnnnnn|NNNNNNN',
+  fantasma: '...wwww|..wwwww|.wwwwww|.wwwwww|wwwkkww|wwwkkww|wwwkkww|wwwwwww|wwwwwkk|wwwwwkk|wwwwwww|wwwwwww|ww.wwww|w...ww.',
 };
 
 const FACE = '....yyy|..yyyyy|.yyyyyy|.yyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|yyyyyyy|.yyyyyy|.yyyyyy|..YYYYY|....YYY';

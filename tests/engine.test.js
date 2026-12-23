@@ -29,7 +29,7 @@ const sizes = (s) => s.players.map((p) => p.hand.length);
 const cards = (s) => [...s.deck, ...s.aside, ...(s.mini?.cards ?? []), ...s.piles.flatMap((p) => p.cards), ...s.players.flatMap((p) => p.hand)];
 
 test('i mazzi hanno il numero giusto di carte', () => {
-  const want = { classic: 108, flip: 112, mercy: 168, allwild: 112, attack: 112, flex: 104, spin: 112, party: 168, teams: 112, triple: 112, dare: 108, h2o: 112 };
+  const want = { classic: 108, flip: 112, mercy: 168, allwild: 112, attack: 112, flex: 104, spin: 112, party: 168, teams: 112, triple: 112, dare: 108, h2o: 112, fools: 112 };
   for (const [id, n] of Object.entries(want)) assert.equal(buildDeck(id).length, n, id);
   assert.deepEqual(Object.keys(want).sort(), Object.keys(EDITIONS).sort());
 });
@@ -257,4 +257,81 @@ test('ogni versione spiega le sue regole e tutte le sue carte', () => {
     for (const v of [...e.rules, ...values]) assert.ok(cardText(id, v), `${id}: ${v}`);
     for (const v of Object.keys(e.cards ?? {})) assert.ok(e.rules.includes(v), `${id}: ${v} non compare tra le carte speciali`);
   }
+});
+
+// Partita con i matti già scelti.
+function fools(names, hands, top) {
+  const s = setup('fools', hands, top);
+  s.ask = null;
+  names.forEach((f, i) => (s.players[i].fool = f));
+  return s;
+}
+
+test('matti: si scelgono prima di iniziare, solo tra i tre offerti', () => {
+  const s = newGame(people(3), { edition: 'fools' }, 1, rng(2));
+  assert.ok(act(s, 1, { type: 'play', id: s.players[1].hand[0].id }));
+  assert.ok(act(s, 0, { type: 'answer', value: 'constructor' }));
+  assert.equal(viewFor(s, 2).ask.offers.length, 3);
+  assert.equal(viewFor(s, -1).ask.offers, undefined);
+  for (const i of [2, 0, 1]) assert.equal(act(s, i, { type: 'answer', value: s.ask.offers[i][1] }), null);
+  assert.equal(s.ask, null);
+  assert.equal(s.turn, 1);
+  assert.ok(s.players.every((p) => p.fool));
+});
+
+test('matti: ogni potere fa quello che dice', () => {
+  const ok = (name, hand, top) => options(fools([name, 'scudo'], [hand, 'r1 r1'], top), 0).map((c) => c.ok);
+  assert.deepEqual(ok('camaleonte', 'y3 b3 g3', 'r9'), [true, false, false]);
+  assert.deepEqual(ok('scala', 'g4 b6 y7 g5', 'r5'), [true, true, false, true]);
+
+  let s = fools(['gemelli', 'scudo'], ['r5 g5 b5 y1', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.deepEqual(sizes(s), [1, 2]);
+  assert.equal(s.piles[0].color, 'r');
+  s = fools(['gemelli', 'scudo'], ['r5 g5', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.deepEqual(s.winners, [0]);
+
+  s = fools(['martello', 'scudo', 'ladro'], ['r+2 r1 r1', 'r1 r1', 'r1 r1'], 'r9');
+  play(s, 0); // 3 carte, metà per lo scudo
+  assert.deepEqual(sizes(s), [2, 4, 2]);
+
+  s = fools(['ladro', 'fantasma', 'scudo'], ['rskip r1 r1', 'r1', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.deepEqual([sizes(s), s.turn], [[1, 2, 2], 1]);
+
+  s = fools(['trottola', 'scudo', 'scudo'], ['rrev r1 r1', 'r1 r1', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.equal(s.turn, 0);
+
+  s = fools(['vulcano', 'scudo', 'scudo'], ['r7 r1 r1', 'r1 r1', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.deepEqual([sizes(s), s.turn], [[2, 3, 3], 1]);
+
+  s = fools(['fantasma', 'scudo'], ['r7 r1', 'r1 r1'], 'r9');
+  play(s, 0);
+  assert.equal(s.players[0].exposed, false);
+
+  s = fools(['quadrifoglio', 'scudo'], ['b1', 'r1 r1'], 'r9');
+  act(s, 0, { type: 'draw' }, r0);
+  assert.notEqual(s.drawn, null);
+
+  let back = 0;
+  for (let i = 0; i < 300; i++) {
+    s = fools(['scudo', 'specchio'], ['r+2 r1 r1', 'r1 r1'], 'r9');
+    play(s, 0);
+    if (sizes(s)[0] === 4) {
+      back++;
+      assert.equal(s.turn, 1);
+    }
+  }
+  assert.ok(back > 60 && back < 140, String(back));
+});
+
+test('matti: il jolly permette di cambiare', () => {
+  const s = fools(['scudo', 'ladro', 'ladro'], [[{ color: 'w', value: 'wild' }, 'r1', 'r1'], 'r1 r1', 'r1 r1'], 'r9');
+  play(s, 0, 0, { color: 'g' });
+  assert.equal(s.ask.offers[0][0], 'scudo');
+  act(s, 0, { type: 'answer', value: s.ask.offers[0][2] });
+  assert.deepEqual([s.players[0].fool === 'scudo', s.turn, s.piles[0].color], [false, 1, 'g']);
 });

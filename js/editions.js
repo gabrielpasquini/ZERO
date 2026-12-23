@@ -277,6 +277,40 @@ export const EDITIONS = {
     deck: () => [...CLASSIC, ...wilds({ rain1: 2, rain2: 2 })],
     rules: ['rain1', 'rain2', 'skip', 'rev', '+2', 'wild', '+4'],
   },
+  fools: {
+    name: 'Matti', like: null, color: '#a3306f', cover: { color: 'w', value: 'fool' },
+    text: 'Una versione che esiste solo su ZERO, ispirata ai jolly di Balatro. Ognuno ha un matto con un potere diverso, che cambia le regole soltanto per lui.',
+    how: [
+      ['Scegli il tuo matto', 'Prima di iniziare ne vedi tre a caso e ne tieni uno. Il suo potere è sempre acceso, non devi fare nulla.'],
+      ['Il jolly lo cambia', 'Quando giochi un Jolly semplice puoi tenere il tuo matto oppure prenderne uno tra due nuovi.'],
+      ['Guarda quelli degli altri', 'I matti sono scoperti. Tocca un giocatore, o passaci sopra con il mouse, per leggere il suo potere.'],
+      ['Il +4 è libero', 'Qui puoi giocarlo sempre, anche se hai carte del colore in gioco.'],
+    ],
+    cards: {
+      wild: 'Scegli il colore, poi decidi se tenere il tuo matto o cambiarlo.',
+      '+4': 'Scegli il colore. Il prossimo pesca 4 carte e perde il turno. Si può giocare sempre.',
+    },
+    options: [],
+    fixed: { fools: true },
+    deck: () => [...CLASSIC, ...wilds({ wild: 4 })],
+    rules: ['wild', '+4', '+2', 'skip', 'rev'],
+  },
+};
+
+// I matti: ognuno ne ha uno, e il suo potere piega le regole. A dare effetto ai poteri è engine.js.
+export const FOOLS = {
+  camaleonte: { name: 'Camaleonte', color: 'g', text: 'Per te il rosso e il giallo sono lo stesso colore.' },
+  scala: { name: 'Scalatore', color: 'o', text: 'Puoi giocare anche un numero più alto o più basso di uno, di qualsiasi colore.' },
+  gemelli: { name: 'Gemelli', color: 'b', text: 'Quando giochi un numero scarti anche tutti quelli uguali che hai in mano.' },
+  giocoliere: { name: 'Giocoliere', color: 'p', text: 'Con ogni jolly scarti anche un\'altra carta a caso, ma non l\'ultima.' },
+  scudo: { name: 'Scudo', color: 't', text: 'I +2 e i +4 ti fanno pescare metà delle carte.' },
+  specchio: { name: 'Specchio', color: 'v', text: 'Una volta su tre i +2 e i +4 tornano a chi li ha tirati, e tu giochi.' },
+  martello: { name: 'Martello', color: 'r', text: 'I tuoi +2 e +4 fanno pescare una carta in più.' },
+  ladro: { name: 'Ladro', color: 'w', text: 'Con ogni Salta rifili una tua carta a caso a chi salta.' },
+  trottola: { name: 'Trottola', color: 'y', text: 'Dopo un Cambio giro giochi subito di nuovo.' },
+  quadrifoglio: { name: 'Quadrifoglio', color: 'b', text: 'Quando peschi al tuo turno trovi una carta giocabile, se nel mazzo c\'è.' },
+  vulcano: { name: 'Vulcano', color: 'r', text: 'Quando giochi uno 0 o un 7, tutti gli altri pescano una carta.' },
+  fantasma: { name: 'Fantasma', color: 'v', text: 'I Salta non ti fermano e non devi mai chiamare ULTIMA.' },
 };
 
 export const OPTIONS = {

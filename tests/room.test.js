@@ -45,7 +45,7 @@ test('un aggiornamento qualsiasi non regala tempo, e senza limite non scade mai'
 
 test('con il tempo che scade sempre ogni versione va avanti senza bloccarsi', () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  for (const edition of ['classic', 'flip', 'mercy', 'allwild', 'attack', 'flex', 'spin', 'party', 'triple', 'dare', 'h2o']) {
+  for (const edition of ['classic', 'flip', 'mercy', 'allwild', 'attack', 'flex', 'spin', 'party', 'triple', 'dare', 'h2o', 'fools']) {
     const { room } = table(15);
     room.setOptions({ edition });
     room.start();

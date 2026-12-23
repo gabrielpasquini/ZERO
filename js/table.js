@@ -1,10 +1,10 @@
 // Il tavolo di gioco: disegna lo stato ricevuto e anima ciò che è successo. Non conosce le regole.
-import { CARD_NAMES, DARES, EDITIONS, WHEEL, WHEEL_TEXT } from './editions.js';
+import { CARD_NAMES, DARES, EDITIONS, FOOLS, WHEEL, WHEEL_TEXT } from './editions.js';
 import { animate, burst, calm, confetti, isLite, mood, pop, popup, quiet, shake, wait } from './fx.js';
 import { backImage, cardImage, COLOR_NAMES, drawWheel, frameImage, markImage, miniImage, PALETTE, suitImage, tokenImage } from './sprites.js';
 import { sound } from './sound.js';
 import { draggable, dragging, targetOf } from './drag.js';
-import { $, avatarEl, bubble, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, cupPoints, el, explain, hideTip, openDialog, playerList, prepare, refreshTip, renderPodium, show, showTip } from './ui.js';
+import { $, attachTip, avatarEl, bubble, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, cupPoints, el, explain, foolEl, hideTip, likeText, openDialog, playerList, prepare, refreshTip, renderPodium, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
 const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
@@ -102,12 +102,13 @@ const nameOf = ({ room, game }) => {
 function describe(e, name) {
   const n = name(e.seat ?? e.a ?? e.by);
   const you = n === 'Tu';
+  const to = (seat) => (name(seat) === 'Tu' ? 'te' : name(seat));
   const say = (mine, other) => (you ? mine : `${n} ${other}`);
   switch (e.type) {
     case 'play': {
       const wildColor = e.card.color === 'w' && COLOR_NAMES[e.color] ? `, ${COLOR_NAMES[e.color].toLowerCase()}` : '';
       const label = e.flex ? (CARD_NAMES[e.card.alt.value] ?? cardName(e.card)) + ' con energia' : cardName(e.card);
-      return `${say('Giochi', 'gioca')} ${label}${wildColor}${e.target !== undefined ? ` su ${name(e.target)}` : ''}`;
+      return `${say('Giochi', 'gioca')} ${label}${wildColor}${e.target !== undefined ? ` su ${to(e.target)}` : ''}`;
     }
     case 'jump': return say('Entri fuori turno!', 'entra fuori turno!');
     case 'draw': return e.n ? `${say('Peschi', 'pesca')} ${cards(e.n)}${e.linked ? ' per la catena' : ''}` : '';
@@ -119,7 +120,7 @@ function describe(e, name) {
     case 'call': return say('Hai chiamato ULTIMA!', 'chiama ULTIMA!');
     case 'catch': return you ? 'Ti hanno beccato!' : `${n} si è fatto beccare`;
     case 'out': return say('Sei fuori: troppe carte!', 'è fuori: troppe carte!');
-    case 'dump': return e.n ? `${say('Scarti', 'scarta')} altre ${cards(e.n)}` : '';
+    case 'dump': return e.n ? `${say('Scarti', 'scarta')} ${e.n === 1 ? 'un\'altra carta' : `altre ${cards(e.n)}`}` : '';
     case 'swap': return `Scambio di mani: ${n} e ${name(e.b)}`;
     case 'rotate': return 'Tutte le mani girano';
     case 'flip': return e.side ? 'Si passa al lato scuro!' : 'Si torna al lato chiaro';
@@ -139,6 +140,9 @@ function describe(e, name) {
     case 'cool': return 'Pila raffreddata';
     case 'dared': return say('Accetti la prova', 'accetta la prova');
     case 'judged': return e.ok ? say('Prova superata!', 'supera la prova!') : say('Prova fallita', 'fallisce la prova');
+    case 'fool': return `${you ? 'Il tuo matto' : `Il matto di ${n}`}: ${FOOLS[e.fool].name}`;
+    case 'fools': return 'Ognuno ha il suo matto';
+    case 'gave': return `${say('Rifili', 'rifila')} una carta a ${to(e.to)}`;
     case 'shuffle': return 'Si rimescola il mazzo';
     default: return '';
   }
@@ -282,6 +286,17 @@ async function play({ game: v }, name) {
         popup('Salta!', at, RED);
         shake(seatEl(e.seat));
         await wait(150);
+        break;
+      case 'fool':
+        popup(`${FOOLS[e.fool].name}!`, at, GOLD);
+        sound('power');
+        burst(at, FOOLS[e.fool].color, 18);
+        await wait(420);
+        break;
+      case 'gave':
+        if (e.to === v.seat) enterFrom = at;
+        sound('draw');
+        await fly(backOf(e.seat), at, seatRect(e.to), { ms: 380 });
         break;
       case 'call':
         popup('ULTIMA!', at, GOLD);
@@ -440,7 +455,7 @@ function draw(state, ctx, fresh, name) {
   // Pannello
   const [title, like] = $('banner').children;
   title.textContent = e.name;
-  like.textContent = `come ${e.like}`;
+  like.textContent = likeText(e);
   $('banner').style.setProperty('--f', frameImage(e.color));
   const color = v.mini?.color ?? v.piles[0].color;
   const plain = !COLOR_NAMES[color] || v.lit;
@@ -491,6 +506,15 @@ function draw(state, ctx, fresh, name) {
     const i = el('i', v.players[v.seat].power ? '' : 'no');
     i.style.backgroundImage = markImage('power');
     me.append(i, el('span', '', v.players[v.seat].power ? 'Energia accesa' : 'Energia spenta'));
+  }
+
+  const { fool } = v.players[v.seat] ?? {};
+  if (fool) {
+    const b = foolEl(fool, { tag: 'button' });
+    b.type = 'button';
+    b.setAttribute('aria-label', `Il tuo matto: ${FOOLS[fool].name}`);
+    attachTip(b, () => foolTip(fool));
+    me.append(b, el('span', 'fool-name', FOOLS[fool].name));
   }
 
   // Dopo i pulsanti, che in orizzontale restringono lo spazio per la mano.
@@ -780,6 +804,8 @@ export function fitRing(v = shown) {
   token.style.transform = `translate(${Math.round(W / 2 + spot.x - 7.5 * p)}px, ${Math.round(cy + spot.y - 8 * p)}px)`;
 }
 
+const foolTip = (fool) => ({ title: FOOLS[fool].name, text: FOOLS[fool].text });
+
 function drawOpponents({ room, game: v }, name, ctx) {
   const byId = new Map(room.players.map((p) => [p.id, p]));
   const n = v.players.length;
@@ -817,6 +843,10 @@ function drawOpponents({ room, game: v }, name, ctx) {
         const i = el('i', g.power ? 'energy' : 'energy no');
         i.style.backgroundImage = markImage('power');
         label.append(i);
+      }
+      if (g.fool) {
+        label.append(foolEl(g.fool));
+        attachTip(li, () => foolTip(g.fool));
       }
       const top = el('span', 'top');
       top.append(avatarEl(byId.get(g.id)?.avatar), fan);
@@ -1066,7 +1096,14 @@ async function ask(v, ctx, name) {
     $('turn-text').textContent = q.kind === 'card' ? 'Scegli una carta per il compagno' : 'Aggiungi una carta dello stesso colore?';
     return;
   }
-  if (q.kind === 'color' || q.kind === 'target') {
+  if (q.kind === 'fool') {
+    const draft = q.type === 'draft';
+    value = await choose({
+      title: draft ? 'Scegli il tuo matto' : 'Cambi matto?',
+      cancel: false,
+      options: q.offers.map((id) => ({ label: FOOLS[id].name + (id === v.players[v.seat].fool ? ' (è il tuo)' : ''), text: FOOLS[id].text, value: id, fool: id })),
+    });
+  } else if (q.kind === 'color' || q.kind === 'target') {
     const [title, text] = ASK_TITLES[q.type];
     value = await choose({ title, text, cancel: false, options: q.kind === 'color' ? colorOptions(v.side) : playerOptions(v, name) });
   } else {
