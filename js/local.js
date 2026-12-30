@@ -2,7 +2,7 @@
 // Il QR contiene solo l'indispensabile, il resto della descrizione si ricostruisce da un modello.
 
 const GATHER_TIME = 3000;
-const OPEN_TIME = 25000; // dopo la lettura della risposta
+const OPEN_TIME = 20000; // dopo la lettura della risposta
 const MARK = '~';
 
 // Prima gli indirizzi della rete locale, poi quelli nascosti dal browser (.local), poi gli altri.
@@ -37,6 +37,15 @@ export function unpack(text) {
   return { code, id, ufrag, pwd, print: decode(print), spots: spots.map(([, ip, port]) => ({ ip, port })) };
 }
 
+// L'iPhone che fa da hotspot non dice il proprio indirizzo sulla rete che crea, e gli ospiti spesso lo nascondono.
+// Quella rete però usa sempre gli stessi: 172.20.10.1 il telefono, da .2 a .14 chi si collega. Si provano tutti.
+export function guesses(type, spots) {
+  if (spots.some(({ ip }) => ip.startsWith('172.20.10.'))) return [];
+  const last = type === 'offer' ? [1] : Array.from({ length: 13 }, (_, i) => i + 2);
+  const ports = [...new Set(spots.filter(({ ip }) => !ip.includes(':')).map(({ port }) => port))].slice(0, 2);
+  return ports.flatMap((port) => last.map((n) => ({ ip: `172.20.10.${n}`, port })));
+}
+
 const describe = (type, { ufrag, pwd, print, spots }) => ({
   type,
   sdp: [
@@ -44,7 +53,7 @@ const describe = (type, { ufrag, pwd, print, spots }) => ({
     'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0',
     `a=ice-ufrag:${ufrag}`, `a=ice-pwd:${pwd}`, `a=fingerprint:sha-256 ${print}`,
     `a=setup:${type === 'offer' ? 'actpass' : 'active'}`, 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144',
-    ...spots.map(({ ip, port }, i) => `a=candidate:${i + 1} 1 udp ${2122260223 - i * 256} ${ip} ${port} typ host`),
+    ...[...spots, ...guesses(type, spots)].map(({ ip, port }, i) => `a=candidate:${i + 1} 1 udp ${2122260223 - i * 256} ${ip} ${port} typ host`),
     '',
   ].join('\r\n'),
 });
@@ -111,7 +120,9 @@ export async function makeInvite(code, onOpen) {
         if (used || !a || a.code !== code || a.id !== id) return false;
         used = true;
         await pc.setRemoteDescription(describe('answer', a));
-        await Promise.race([opened, new Promise((_, reject) => setTimeout(() => reject({ type: 'timeout' }), OPEN_TIME))]);
+        // In caso di errore, gli indirizzi dei due telefoni aiutano a capire che cosa non va.
+        const places = [unpack(text), a].map((x) => x.spots.map(({ ip }) => (ip.endsWith('.local') ? 'hidden' : ip)).join(' ')).join(' / ');
+        await Promise.race([opened, new Promise((_, reject) => setTimeout(() => reject({ type: 'timeout', places }), OPEN_TIME))]);
         return true;
       },
       // Butta un invito rimasto senza risposta.

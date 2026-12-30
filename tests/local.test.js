@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pack, unpack } from '../js/local.js';
+import { guesses, pack, unpack } from '../js/local.js';
 
 const print = Array.from({ length: 32 }, (_, i) => (i * 7 + 3).toString(16).padStart(2, '0').slice(-2).toUpperCase()).join(':');
 const sdp = (candidates) => ['v=0', 'a=ice-ufrag:aB/+', 'a=ice-pwd:' + 'x+/9'.repeat(6), 'a=fingerprint:sha-256 ' + print, ...candidates].join('\r\n');
@@ -24,4 +24,11 @@ test('l\'invito passa dal QR senza perdere nulla, con gli indirizzi locali per p
 test('codici estranei o senza rete rifiutati', () => {
   for (const x of ['', 'https://example.com', '~BCDF~a~b', '~BCDF~a1b~abcd~' + 'x'.repeat(24) + '~' + 'A'.repeat(43) + '~1.1.1.1\r\na=evil']) assert.equal(unpack(x), null);
   assert.throws(() => pack(sdp([]), { code: 'BCDF', id: 'a' }), (e) => e.type === 'no-network');
+});
+
+test('con l\'hotspot di un iPhone si provano anche gli indirizzi che non dice', () => {
+  const spots = [{ ip: '10.195.144.160', port: '5000' }, { ip: '2a02::7', port: '5001' }];
+  assert.deepEqual(guesses('offer', spots), [{ ip: '172.20.10.1', port: '5000' }]);
+  assert.deepEqual(guesses('answer', spots).map((s) => s.ip).filter((_, i) => i % 12 === 0), ['172.20.10.2', '172.20.10.14']);
+  assert.deepEqual(guesses('answer', [{ ip: '172.20.10.3', port: '1' }]), []);
 });

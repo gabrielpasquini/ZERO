@@ -305,10 +305,10 @@ async function addLocal() {
           toast('Connected!');
           await next();
         } else if (current() && text.startsWith('~')) status('That code is for an older invite. Your friend has to scan this one again.');
-      } catch {
+      } catch (err) {
         if (!current()) return;
         await next();
-        status('Couldn\'t connect. Check that you are on the same Wi-Fi or hotspot, then scan this new code.');
+        status(`Couldn't connect. On your friend's phone, turn off mobile data and keep Wi-Fi on. Then they tap Cancel and scan this new code with "Scan the host's code" in the game. (${err.places ?? err.message ?? err.type})`);
       } finally {
         reading = false;
       }
