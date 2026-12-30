@@ -70,6 +70,16 @@ function wire(pc, channel) {
   const early = [];
   const on = { data: (msg) => early.push(msg), close() {} };
   let closed = false;
+  // Un indirizzo che spunta dopo (l'iPhone si accorge tardi della rete dell'hotspot) passa dal canale già aperto.
+  const send = (msg) => channel.readyState === 'open' && channel.send(JSON.stringify(msg));
+  const late = [];
+  const tell = () => channel.readyState === 'open' && late.splice(0).forEach((spot) => send({ spot }));
+  pc.addEventListener('icecandidate', ({ candidate }) => {
+    if (!candidate?.candidate) return;
+    late.push(candidate.toJSON());
+    tell();
+  });
+  channel.addEventListener('open', tell);
   const close = () => {
     if (closed) return;
     closed = true;
@@ -78,7 +88,9 @@ function wire(pc, channel) {
   };
   channel.onmessage = (e) => {
     try {
-      on.data(JSON.parse(e.data));
+      const msg = JSON.parse(e.data);
+      if (msg?.spot) pc.addIceCandidate(msg.spot).catch(() => {});
+      else on.data(msg);
     } catch (err) {
       console.warn('Messaggio non valido:', err);
     }
@@ -90,7 +102,9 @@ function wire(pc, channel) {
       on[type] = fn;
       if (type === 'data') queueMicrotask(() => early.splice(0).forEach(fn));
     },
-    send: (msg) => channel.readyState === 'open' && channel.send(JSON.stringify(msg)),
+    send,
+    // Per capire che cosa non va quando la linea cade.
+    state: () => pc.iceConnectionState,
     close,
   };
 }

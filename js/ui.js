@@ -110,11 +110,11 @@ export function busy(text) {
 }
 
 let toastTimer;
-export function toast(text) {
+export function toast(text, ms = 3500) {
   $('toast').textContent = text;
   $('toast').classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3500);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), ms);
 }
 
 export const closeDialog = (id) => $(id).open && $(id).close();

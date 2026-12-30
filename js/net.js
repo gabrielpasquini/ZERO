@@ -8,6 +8,9 @@ export const CODE_LENGTH = 4;
 
 const PING_EVERY = 3000;
 const DEAD_AFTER = 12000;
+// Senza server non ci si può ricollegare da soli: prima di arrendersi si aspetta che il collegamento si riprenda.
+const LOCAL_DEAD_AFTER = 45000;
+const WEAK_AFTER = 8000;
 const CONNECT_TIMEOUT = 12000;
 const GIVE_UP_AFTER = 100000; // il server libera il codice di chi è sparito dopo circa un minuto
 
@@ -59,6 +62,17 @@ const openPeer = async (id) => {
   });
 };
 
+// Come setInterval, ma dice a fn per quanto la pagina è rimasta ferma (schermo bloccato, altra app):
+// quel tempo non conta come silenzio degli altri.
+function tick(every, fn) {
+  let last = Date.now();
+  return setInterval(() => {
+    const now = Date.now(), late = now - last - every;
+    last = now;
+    fn(late > 1500 ? late : 0);
+  }, every);
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Apre una stanza. Con `resume` riprende lo stesso codice, dopo un ricaricamento o al posto di chi è sparito.
@@ -105,13 +119,14 @@ export async function openRoom({ resume, offline, onMessage, onLeave, onDeposed 
   // Chi è già collegato resta collegato; serve solo a far entrare altri.
   peer?.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000));
 
-  const timer = setInterval(() => {
+  const timer = tick(PING_EVERY, (asleep) => {
     if (peer?.disconnected && !peer.destroyed) peer.reconnect();
     for (const conn of conns) {
-      if (Date.now() - conn.lastSeen > DEAD_AFTER) drop(conn);
+      conn.lastSeen += asleep;
+      if (Date.now() - conn.lastSeen > (conn.local ? LOCAL_DEAD_AFTER : DEAD_AFTER)) drop(conn);
       else conn.send({ t: 'ping' });
     }
-  }, PING_EVERY);
+  });
 
   const shut = () => {
     peer?.destroy();
@@ -236,7 +251,7 @@ export function joinRoom(code, { hello, onMessage, onStatus, onGone, patient = f
 // Entra con un invito letto dal QR, senza server. onAnswer(testo): codice da mostrare a chi ospita.
 // Se la linea cade non si può riprovare da soli: serve un nuovo invito.
 export function joinLocal(invite, { hello, onMessage, onStatus, onAnswer }) {
-  let conn, reply, timer, stopped = false, lastSeen = 0;
+  let conn, reply, timer, stopped = false, lastSeen = 0, since = 0, weak = false;
   const stop = () => {
     stopped = true;
     clearInterval(timer);
@@ -245,14 +260,21 @@ export function joinLocal(invite, { hello, onMessage, onStatus, onAnswer }) {
   };
   const fail = (reason) => {
     if (stopped) return;
+    const secs = (t) => Math.round((Date.now() - t) / 1000);
+    const detail = conn && `after ${secs(since)}s, silent ${secs(lastSeen)}s, ${conn.state()}`;
     stop();
-    onStatus({ failed: reason });
+    onStatus({ failed: reason, detail });
   };
   answerInvite(invite, (c) => {
     if (stopped) return c.close();
     conn = c;
-    lastSeen = Date.now();
-    timer = setInterval(() => Date.now() - lastSeen > DEAD_AFTER && fail('local-lost'), 1000);
+    since = lastSeen = Date.now();
+    timer = tick(1000, (asleep) => {
+      lastSeen += asleep;
+      const silent = Date.now() - lastSeen;
+      if (silent > LOCAL_DEAD_AFTER) fail('local-lost');
+      else if (silent > WEAK_AFTER !== weak) onStatus((weak = !weak) ? 'weak' : 'back');
+    });
     c.on('data', (msg) => {
       if (stopped) return;
       lastSeen = Date.now();

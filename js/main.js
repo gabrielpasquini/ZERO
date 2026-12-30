@@ -101,7 +101,7 @@ const PROBLEMS = {
   'local-lost': 'Connection with the host lost. Scan their code again to get your seat back.',
 };
 
-function goHome(problem) {
+function goHome(problem, detail) {
   session = null;
   state = null;
   busy(null);
@@ -109,7 +109,7 @@ function goHome(problem) {
   resetGame();
   show('home');
   history.replaceState(null, '', location.pathname);
-  if (problem) toast(PROBLEMS[problem] ?? 'Can\'t reach the connection server. Check your Internet connection and try again.');
+  if (problem) toast((PROBLEMS[problem] ?? 'Can\'t reach the connection server. Check your Internet connection and try again.') + (detail ? ` (${detail})` : ''), detail && 15000);
 }
 
 // ---------- Ospitare ----------
@@ -201,11 +201,11 @@ function join(code, backup = null, invite = null) {
   let token = sessionStorage.getItem(key) ?? localStorage.getItem(key);
   let takeover = !!(sessionStorage.getItem(key) || invite);
   const mine = { isHost: false };
-  const end = (reason) => {
+  const end = (reason, detail) => {
     if (session !== mine) return;
     link.stop();
     sessionStorage.removeItem(key);
-    goHome(reason);
+    goHome(reason, detail);
   };
   session = mine;
   history.replaceState(null, '', invite ? location.pathname : '#' + code);
@@ -251,7 +251,9 @@ function join(code, backup = null, invite = null) {
     },
     onStatus(s) {
       if (session !== mine) return;
-      if (s.failed) end(s.failed);
+      if (s.failed) end(s.failed, s.detail);
+      else if (s === 'weak') busy('Weak connection, hold on. Keep both phones close, with the screen on…');
+      else if (s === 'back') busy(null);
       else if (s === 'connecting') busy(`Joining room ${code}…`);
       else if (s === 'retrying') busy(moving ? 'The host left: passing the room to someone else…' : 'Connection lost, trying again…');
     },
