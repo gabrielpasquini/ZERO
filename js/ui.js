@@ -202,6 +202,16 @@ export function playerList(list, { room, you }, { isHost, kick }) {
 }
 
 let qrFor;
+// width: larghezza a cui avvicinarsi, con quadretti di pixel interi così la fotocamera legge meglio.
+export async function makeQr(canvas, text, level, width) {
+  const { default: qrcode } = await import('../vendor/qrcode.mjs');
+  const qr = qrcode(0, level);
+  qr.addData(text);
+  qr.make();
+  drawQr(canvas, qr);
+  const dpr = devicePixelRatio || 1;
+  if (width) canvas.style.width = `${Math.floor((width * dpr) / canvas.width) * canvas.width / dpr}px`;
+}
 export const inviteUrl = (code) => `${location.origin}${location.pathname}#${code}`;
 
 export function renderRoom(state, ctx) {
@@ -210,14 +220,15 @@ export function renderRoom(state, ctx) {
   closeDialog('end');
   closeDialog('menu');
   $('room-code').textContent = room.code;
-  if (qrFor !== room.code) {
+  $('room-code').hidden = $('qr').hidden = $('share').hidden = room.offline;
+  $('invite-text').textContent = !room.offline ? 'Scan the QR code with another phone, or open the site and enter the code.'
+    : ctx.isHost ? 'Offline room. Add your friends one at a time: you scan each other\'s QR code.' : 'Offline room. Stay on the same Wi-Fi or hotspot as the host.';
+  $('add-local').hidden = !ctx.isHost;
+  $('add-local').textContent = room.offline ? 'Add a player' : 'Add a player without Internet';
+  $('add-local').className = `btn ${room.offline ? 'blue' : 'dark'}`;
+  if (qrFor !== room.code && !room.offline) {
     qrFor = room.code;
-    import('../vendor/qrcode.mjs').then(({ default: qrcode }) => {
-      const qr = qrcode(0, 'M');
-      qr.addData(inviteUrl(room.code));
-      qr.make();
-      drawQr($('qr'), qr);
-    }).catch(() => { qrFor = null; });
+    makeQr($('qr'), inviteUrl(room.code), 'M').catch(() => { qrFor = null; });
   }
   $('room-count').textContent = `${room.players.length}/${EDITIONS[room.opts.edition].players ?? MAX_PLAYERS}`;
   playerList($('room-players'), state, ctx);

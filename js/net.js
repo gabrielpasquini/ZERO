@@ -1,5 +1,6 @@
 // Collegamento WebRTC. Chi crea la stanza riceve le connessioni di tutti gli altri (stella).
 import { PEER_OPTIONS } from './config.js';
+import { answerInvite, makeInvite } from './local.js';
 
 const PREFIX = 'zero-carte-2-';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // senza vocali: niente parole per caso
@@ -62,9 +63,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Apre una stanza. Con `resume` riprende lo stesso codice, dopo un ricaricamento o al posto di chi è sparito.
 // Il codice può averlo un solo dispositivo per volta: lo garantisce il server. onDeposed: ora ce l'ha un altro.
-export async function openRoom({ resume, onMessage, onLeave, onDeposed }) {
-  let peer, code;
-  for (let attempt = 0; ; attempt++) {
+// offline: niente server, si entra solo con invite().
+export async function openRoom({ resume, offline, onMessage, onLeave, onDeposed }) {
+  let peer, code = resume ?? randomCode();
+  for (let attempt = 0; !offline; attempt++) {
     code = resume ?? randomCode();
     try {
       peer = await openPeer(PREFIX + code);
@@ -83,44 +85,59 @@ export async function openRoom({ resume, onMessage, onLeave, onDeposed }) {
     onLeave(conn);
   };
 
-  peer.on('connection', (conn) => {
-    conn.on('open', () => {
-      conn.lastSeen = Date.now();
-      conns.add(conn);
-    });
+  const attach = (conn) => {
     conn.on('data', (msg) => {
       conn.lastSeen = Date.now();
       if (msg && typeof msg === 'object' && msg.t !== 'pong') onMessage(conn, msg);
     });
     conn.on('close', () => drop(conn));
     conn.on('error', () => drop(conn));
+  };
+  const add = (conn) => {
+    conn.lastSeen = Date.now();
+    conns.add(conn);
+  };
+  peer?.on('connection', (conn) => {
+    conn.on('open', () => add(conn));
+    attach(conn);
   });
-  peer.on('error', (err) => (err.type === 'unavailable-id' ? onDeposed?.() : console.warn('PeerJS:', err.type)));
+  peer?.on('error', (err) => (err.type === 'unavailable-id' ? onDeposed?.() : console.warn('PeerJS:', err.type)));
   // Chi è già collegato resta collegato; serve solo a far entrare altri.
-  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000));
+  peer?.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000));
 
   const timer = setInterval(() => {
-    if (peer.disconnected && !peer.destroyed) peer.reconnect();
+    if (peer?.disconnected && !peer.destroyed) peer.reconnect();
     for (const conn of conns) {
       if (Date.now() - conn.lastSeen > DEAD_AFTER) drop(conn);
       else conn.send({ t: 'ping' });
     }
   }, PING_EVERY);
 
+  const shut = () => {
+    peer?.destroy();
+    for (const conn of conns) if (conn.local) conn.close();
+  };
+
   return {
     code,
+    offline: !!offline,
+    // Invito per un ospite senza Internet (vedi local.js).
+    invite: () => makeInvite(code, (conn) => {
+      attach(conn);
+      add(conn);
+    }),
     send: (conn, msg) => conns.has(conn) && conn.send(msg),
     drop,
     // La pagina si chiude: si libera subito il codice, così gli altri non devono aspettare che il server se ne accorga.
     vanish() {
       clearInterval(timer);
-      peer.destroy();
+      shut();
     },
     // last: messaggio di saluto a chi è collegato.
     close(last = { t: 'closed' }) {
       clearInterval(timer);
       for (const conn of conns) conn.send(last);
-      setTimeout(() => peer.destroy(), 300);
+      setTimeout(shut, 300);
     },
   };
 }
@@ -212,6 +229,52 @@ export function joinRoom(code, { hello, onMessage, onStatus, onGone, patient = f
       stopped = true;
       clearInterval(timer);
       setTimeout(() => peer?.destroy(), 300);
+    },
+  };
+}
+
+// Entra con un invito letto dal QR, senza server. onAnswer(testo): codice da mostrare a chi ospita.
+// Se la linea cade non si può riprovare da soli: serve un nuovo invito.
+export function joinLocal(invite, { hello, onMessage, onStatus, onAnswer }) {
+  let conn, reply, timer, stopped = false, lastSeen = 0;
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+    conn?.close();
+    reply?.cancel();
+  };
+  const fail = (reason) => {
+    if (stopped) return;
+    stop();
+    onStatus({ failed: reason });
+  };
+  answerInvite(invite, (c) => {
+    if (stopped) return c.close();
+    conn = c;
+    lastSeen = Date.now();
+    timer = setInterval(() => Date.now() - lastSeen > DEAD_AFTER && fail('local-lost'), 1000);
+    c.on('data', (msg) => {
+      if (stopped) return;
+      lastSeen = Date.now();
+      if (msg.t === 'ping') c.send({ t: 'pong' });
+      else onMessage(msg);
+    });
+    c.on('close', () => fail('local-lost'));
+    c.send({ t: 'join', ...hello() });
+    onStatus('open');
+  }).then((r) => {
+    reply = r;
+    if (stopped) r.cancel();
+    else onAnswer(r.text);
+  }, (err) => fail(err.type ?? 'local-lost'));
+  return {
+    send: (msg) => conn?.send(msg),
+    drop: stop,
+    stop() {
+      conn?.send({ t: 'leave' });
+      stopped = true;
+      clearInterval(timer);
+      setTimeout(stop, 300);
     },
   };
 }

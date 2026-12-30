@@ -12,6 +12,10 @@ A pixel card game for 2-10 players, right in the browser, in 13 versions. HTML, 
 
 You can also play alone against the computer.
 
+### Without Internet
+
+Open ZERO once with Internet on every device: from then on it also opens offline. Connect everyone to the same Wi-Fi or to one phone's hotspot (no Internet needed), then tap **Play without Internet**. The host creates an offline room and adds friends one at a time: the friend scans the host's QR code, then the host scans the one that appears on the friend's phone. Whoever drops out can scan again and get their seat back. In an offline room the game can't pass to another player, so the host has to stay.
+
 There are also tournaments of 3, 5 or 7 games, quick reactions, characters and card backs to unlock, statistics (saved only on your device), color blind symbols, and a way to install the game as an app on your Home Screen.
 
 ## Versions
@@ -50,6 +54,7 @@ Some guest Wi-Fi networks (schools, hotels) keep devices from seeing each other:
 - After every change to js or css: `npm run version`, so browsers never mix old and new files.
 - `js/editions.js` decks and texts of the versions, `js/engine.js` rules, `js/room.js` referee and computer players, `js/net.js` WebRTC.
 - `js/ui.js` room and dialogs, `js/table.js` table and animations, `js/sprites.js` cards, `js/fx.js` background and effects, `js/sound.js` sounds and music.
+- `js/local.js` and `js/scan.js` offline connection by QR code, `sw.js` copy of the game kept on the device (its first three lines are written by `npm run version`).
 - `js/looks.js` characters, card backs and reactions, `js/profile.js` statistics and achievements, `tools/icons.py` app icons.
 
-Bundled libraries: PeerJS (MIT), qrcode-generator (MIT). Font: Jersey 10 (OFL).
+Bundled libraries: PeerJS (MIT), qrcode-generator (MIT), jsQR (Apache 2.0). Font: Jersey 10 (OFL).

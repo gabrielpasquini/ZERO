@@ -1,11 +1,13 @@
-import { cleanCode, CODE_LENGTH, joinRoom, loadPeer, openRoom } from './net.js';
+import { cleanCode, CODE_LENGTH, joinLocal, joinRoom, loadPeer, openRoom } from './net.js';
+import { unpack } from './local.js';
+import { startScan } from './scan.js';
 import { cleanName, inherit, Room } from './room.js';
 import { calm, isLite, setLite } from './fx.js';
 import { follow, look } from './profile.js';
 import { setBigSuits } from './sprites.js';
 import { isOn, sound, toggle } from './sound.js';
 import { colorOptions, fitHand, fitRing, letGoAll, pickPile, playerOptions, redraw, renderGame, resetGame, showSay } from './table.js';
-import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initSays, initUi, inviteUrl, openDialog, playerList, renderLook, renderRoom, renderStats, repaint, show, showRules, toast } from './ui.js';
+import { $, busy, cancelChoice, choose, closeDialogs, explain, fitPixels, initSays, initUi, inviteUrl, makeQr, openDialog, playerList, renderLook, renderRoom, renderStats, repaint, show, showRules, toast } from './ui.js';
 
 const HOST_KEY = 'zero-stanza-2'; // stanza che questo tab sta ospitando
 const TOKEN_KEY = 'zero-posto-'; // posto occupato in una stanza altrui
@@ -93,6 +95,10 @@ const PROBLEMS = {
   kicked: 'You\'re out of the room.',
   full: 'The room is full: 10 players at most.',
   replaced: 'You\'re playing in another tab.',
+  camera: 'ZERO can\'t use the camera. Allow it in your browser\'s settings and try again.',
+  reader: 'The QR reader isn\'t saved on this device yet. Open ZERO once with Internet.',
+  'no-network': 'Connect to the same Wi-Fi or hotspot first. It doesn\'t need Internet.',
+  'local-lost': 'Connection with the host lost. Scan their code again to get your seat back.',
 };
 
 function goHome(problem) {
@@ -108,8 +114,11 @@ function goHome(problem) {
 
 // ---------- Ospitare ----------
 
+const NO_SERVER = ['network', 'timeout', 'server-error', 'socket-error', 'socket-closed'];
+
 // taken: la stanza era di un altro e la riapriamo noi.
-async function host(saved, taken = false) {
+// offline: senza server, gli ospiti entrano solo con il QR.
+async function host(saved, taken = false, offline = saved?.offline ?? false) {
   let cancelled = false;
   let net;
   const mine = { isHost: true, act: () => {}, leave: () => { cancelled = true; } };
@@ -119,6 +128,7 @@ async function host(saved, taken = false) {
   try {
     net = await openRoom({
       resume: saved?.code,
+      offline,
       onMessage: (conn, msg) => room?.onMessage(conn, msg),
       onLeave: (conn) => room?.onLeave(conn),
       // Eravamo spariti e la stanza la ospita già un altro: si rientra da ospiti.
@@ -132,6 +142,11 @@ async function host(saved, taken = false) {
     });
   } catch (err) {
     if (!cancelled && saved && err.type === 'unavailable-id') return returnAsGuest(saved);
+    // Senza Internet la stanza si apre lo stesso: si entra con il QR.
+    if (!cancelled && !taken && NO_SERVER.includes(err.type)) {
+      toast('No connection to the server: this is now an offline room.');
+      return host(saved, false, true);
+    }
     if (!cancelled) {
       sessionStorage.removeItem(HOST_KEY);
       goHome(err.type);
@@ -149,11 +164,13 @@ async function host(saved, taken = false) {
     onSave: (data) => sessionStorage.setItem(HOST_KEY, JSON.stringify(data)),
   });
   room.code = net.code;
+  room.offline = net.offline;
   localStorage.setItem(TOKEN_KEY + net.code, room.host.token); // per ritrovare il posto se la stanza passa a un altro
   mine.room = room;
   mine.act = (a) => room.act(room.host, a);
   mine.say = (k) => room.say(room.host, k);
   mine.look = (l) => room.setLook(room.host, l);
+  mine.invite = net.invite;
   mine.vanish = () => net.vanish();
   mine.leave = () => {
     const moving = room.handOver();
@@ -176,12 +193,13 @@ function returnAsGuest(save) {
 }
 
 // backup: copia della stanza, se siamo tra quelli che possono riaprirla.
-function join(code, backup = null) {
+// invite: invito letto dal QR, per entrare senza server.
+function join(code, backup = null, invite = null) {
   const patient = !!backup;
   const key = TOKEN_KEY + code;
   // sessionStorage: questo tab era già seduto. localStorage: forse era un tab chiuso.
   let token = sessionStorage.getItem(key) ?? localStorage.getItem(key);
-  let takeover = !!sessionStorage.getItem(key);
+  let takeover = !!(sessionStorage.getItem(key) || invite);
   const mine = { isHost: false };
   const end = (reason) => {
     if (session !== mine) return;
@@ -190,14 +208,15 @@ function join(code, backup = null) {
     goHome(reason);
   };
   session = mine;
-  history.replaceState(null, '', '#' + code);
+  history.replaceState(null, '', invite ? location.pathname : '#' + code);
   let moving = false;
   const takeOver = (save) => {
     sessionStorage.removeItem(key);
     host(save, true);
   };
-  const link = joinRoom(code, {
+  const link = (invite ? joinLocal : joinRoom)(invite ?? code, {
     patient,
+    onAnswer: showReply,
     onGone(ms) {
       if (session !== mine || !backup || ms < HEIR_WAIT[backup.rank]) return false;
       const me = backup.save.players.find((p) => p.token === (token ?? sessionStorage.getItem(key)));
@@ -213,6 +232,7 @@ function join(code, backup = null) {
         moving = false;
         if (!msg.room.heirs?.includes(msg.you)) backup = null;
         busy(null);
+        $('reply').close();
         render(msg);
       } else if (msg.t === 'backup') backup = msg;
       else if (msg.t === 'moving') moving = true;
@@ -246,6 +266,99 @@ function join(code, backup = null) {
   };
 }
 
+// ---------- Senza Internet: ci si collega con due QR ----------
+
+// Chi ospita mostra un invito e legge la risposta, un ospite dopo l'altro.
+let linking = 0;
+async function addLocal() {
+  const mine = session, turn = ++linking;
+  const current = () => turn === linking && session === mine && $('link').open;
+  const status = (text) => ($('link-status').textContent = text);
+  let invite, stop;
+  const done = () => {
+    linking++;
+    invite?.cancel();
+    stop?.();
+  };
+  $('menu').close();
+  openDialog('link');
+  $('link-qr').hidden = true;
+  status('Starting the camera…');
+  $('link').addEventListener('close', done, { once: true });
+  const next = async () => {
+    invite = await mine.invite();
+    if (!current()) return invite.cancel();
+    await makeQr($('link-qr'), `${location.origin}${location.pathname}#${invite.text}`, 'L', 280);
+    $('link-qr').hidden = false;
+    status('Waiting for your friend\'s code…');
+  };
+  try {
+    // Prima la fotocamera: finché è accesa il browser lascia vedere gli indirizzi della rete locale, e il collegamento è più sicuro.
+    let reading = false;
+    stop = await startScan($('link-video'), async (text) => {
+      if (reading || !invite || !current()) return;
+      reading = true;
+      try {
+        const waiting = setTimeout(() => status('Code read, connecting…'), 60);
+        const ok = await invite.accept(text).finally(() => clearTimeout(waiting));
+        if (ok && current()) {
+          toast('Connected!');
+          await next();
+        } else if (current() && text.startsWith('~')) status('That code is for an older invite. Your friend has to scan this one again.');
+      } catch {
+        if (!current()) return;
+        await next();
+        status('Couldn\'t connect. Check that you are on the same Wi-Fi or hotspot, then scan this new code.');
+      } finally {
+        reading = false;
+      }
+    });
+    if (!current()) return stop();
+    await next();
+  } catch (err) {
+    if (!current()) return;
+    $('link').close();
+    toast(PROBLEMS[err.type] ?? 'Something went wrong. Try again.');
+  }
+}
+
+// L'ospite: legge l'invito con la fotocamera del gioco. Con quella del telefono si arriva da fromLink.
+let stopReading;
+async function readInvite() {
+  if (!readName()) return $('offline').close();
+  $('offline').close();
+  $('reply-title').textContent = 'Scan the host\'s code';
+  $('reply-text').textContent = 'Point the camera at the QR code on the host\'s screen.';
+  $('reply-video').hidden = false;
+  $('reply-qr').hidden = true;
+  openDialog('reply');
+  try {
+    let found = false;
+    const stop = await startScan($('reply-video'), (text) => {
+      const invite = unpack(text);
+      if (!invite || found) return;
+      found = true;
+      join(invite.code, null, invite);
+    });
+    stopReading = stop;
+    if (!$('reply').open) stop();
+  } catch (err) {
+    $('reply').close();
+    toast(PROBLEMS[err.type] ?? 'Something went wrong. Try again.');
+  }
+}
+
+async function showReply(text) {
+  stopReading?.();
+  busy(null);
+  await makeQr($('reply-qr'), text, 'L', 280);
+  $('reply-title').textContent = 'Now show this to the host';
+  $('reply-text').textContent = 'The host points their camera at this code. Keep it on the screen until the room opens.';
+  $('reply-video').hidden = true;
+  $('reply-qr').hidden = false;
+  openDialog('reply');
+}
+
 function onNotice(msg) {
   if (msg.t === 'say' && (hearing || msg.id === state?.you)) return showSay(msg.id, msg.k);
   if (msg.t !== 'error') return;
@@ -260,7 +373,7 @@ function askLeave() {
   const playing = state?.room.phase === 'game' && state.game?.seat >= 0;
   if (!playing && !(session?.isHost && others)) return leave();
   $('quit-text').textContent = session.isHost
-    ? (others ? `The others will play on without you: the room passes to ${state.room.players.find((p) => p.id === state.room.heirs?.[0])?.name ?? 'someone else'}.` : 'The current game will be lost.')
+    ? (others && !state.room.heirs?.length ? 'The room will close for everyone.' : others ? `The others will play on without you: the room passes to ${state.room.players.find((p) => p.id === state.room.heirs?.[0])?.name ?? 'someone else'}.` : 'The current game will be lost.')
     : 'The game goes on without you: the computer plays in your place.';
   if ($('menu').open) $('menu').close();
   openDialog('quit');
@@ -294,7 +407,14 @@ function readName() {
   return true;
 }
 
+let invited; // invito aperto con la fotocamera del telefono, in attesa del nome
 function tryJoin() {
+  if (invited && invited.code === cleanCode($('code').value)) {
+    const invite = invited;
+    if (!readName()) return;
+    invited = null;
+    return join(invite.code, null, invite);
+  }
   const code = cleanCode($('code').value);
   if (code.length !== CODE_LENGTH) {
     $('code').focus();
@@ -322,6 +442,19 @@ $('name').addEventListener('keydown', (e) => {
 });
 on('create', create);
 on('busy-cancel', leave);
+on('offline-create', () => {
+  $('offline').close();
+  if (readName()) host(null, false, true);
+});
+on('offline-join', readInvite);
+on('add-local', addLocal);
+on('menu-local', addLocal);
+on('reply-cancel', () => $('reply').close());
+$('reply').addEventListener('close', () => {
+  stopReading?.();
+  stopReading = null;
+  if (session && !session.isHost && !state) leave();
+});
 on('add-bot', () => session.room.addBot());
 on('shuffle', () => session.room.shuffleSeats());
 on('start', () => session.room.start());
@@ -388,13 +521,15 @@ on('crt', () => {
   labels();
 });
 on('open-menu', () => {
-  $('menu-code').textContent = state.room.code;
+  $('menu-code').textContent = state.room.offline ? 'offline' : state.room.code;
+  $('menu-local').hidden = !session.isHost;
   playerList($('menu-players'), state, ctx);
   openDialog('menu');
 });
 on('my-look', () => document.querySelector('[data-open=look]').click());
 document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.open === 'stats') renderStats();
+  if (b.dataset.open === 'offline') checkOffline();
   if (b.dataset.open === 'look') renderLook(lookChanged);
   openDialog(b.dataset.open);
 }));
@@ -456,6 +591,16 @@ labels();
 $('name').value = localStorage.getItem('zero-nome') ?? '';
 
 function fromLink() {
+  const invite = unpack(location.hash);
+  if (invite && !session) {
+    history.replaceState(null, '', location.pathname);
+    $('code').value = invite.code;
+    if (cleanName($('name').value)) return join(invite.code, null, invite);
+    invited = invite;
+    $('home-form').classList.add('invited');
+    toast('Enter your name, then tap Join.');
+    return;
+  }
   const code = cleanCode(location.hash.slice(1));
   if (session || code.length !== CODE_LENGTH) return;
   $('code').value = code;
@@ -471,4 +616,21 @@ const saved = sessionStorage.getItem(HOST_KEY);
 if (saved) host(JSON.parse(saved));
 else fromLink();
 window.zeroReady = true;
+
+// ---------- Copia del gioco sul dispositivo ----------
+
+const worker = navigator.serviceWorker;
+const updating = !!worker?.controller; // false alla prima visita: non c'è una versione vecchia da sostituire
+worker?.register('sw.js', { updateViaCache: 'none' }).catch((err) => console.warn('Copia non riuscita:', err));
+// Arrivata una versione nuova: si passa subito a quella, se non si sta facendo altro.
+worker?.addEventListener('controllerchange', () => {
+  if (updating && !session && !document.querySelector('dialog[open], input:focus')) location.reload();
+});
+function checkOffline() {
+  const tell = (text) => ($('offline-ready').textContent = text);
+  if (!worker) return tell('This browser can\'t save the game, so you need Internet to open it.');
+  if (worker.controller) return tell('This device is ready: ZERO opens even without Internet.');
+  tell('Saving the game on this device…');
+  worker.ready.then(() => tell('This device is ready: ZERO opens even without Internet.'));
+}
 (window.requestIdleCallback ?? setTimeout)(() => loadPeer().catch(() => {}));

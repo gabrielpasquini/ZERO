@@ -13,9 +13,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ZERO">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=d9880a49">
-  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=d9880a49">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=d9880a49","./js/drag.js":"./js/drag.js?v=d9880a49","./js/editions.js":"./js/editions.js?v=d9880a49","./js/engine.js":"./js/engine.js?v=d9880a49","./js/fx.js":"./js/fx.js?v=d9880a49","./js/looks.js":"./js/looks.js?v=d9880a49","./js/main.js":"./js/main.js?v=d9880a49","./js/net.js":"./js/net.js?v=d9880a49","./js/profile.js":"./js/profile.js?v=d9880a49","./js/room.js":"./js/room.js?v=d9880a49","./js/sound.js":"./js/sound.js?v=d9880a49","./js/sprites.js":"./js/sprites.js?v=d9880a49","./js/table.js":"./js/table.js?v=d9880a49","./js/ui.js":"./js/ui.js?v=d9880a49","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=d9880a49"}}</script><link rel="modulepreload" href="js/config.js?v=d9880a49"><link rel="modulepreload" href="js/drag.js?v=d9880a49"><link rel="modulepreload" href="js/editions.js?v=d9880a49"><link rel="modulepreload" href="js/engine.js?v=d9880a49"><link rel="modulepreload" href="js/fx.js?v=d9880a49"><link rel="modulepreload" href="js/looks.js?v=d9880a49"><link rel="modulepreload" href="js/main.js?v=d9880a49"><link rel="modulepreload" href="js/net.js?v=d9880a49"><link rel="modulepreload" href="js/profile.js?v=d9880a49"><link rel="modulepreload" href="js/room.js?v=d9880a49"><link rel="modulepreload" href="js/sound.js?v=d9880a49"><link rel="modulepreload" href="js/sprites.js?v=d9880a49"><link rel="modulepreload" href="js/table.js?v=d9880a49"><link rel="modulepreload" href="js/ui.js?v=d9880a49">
+  <link rel="stylesheet" href="css/style.css?v=2ed41b79">
+  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=2ed41b79">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=2ed41b79","./js/drag.js":"./js/drag.js?v=2ed41b79","./js/editions.js":"./js/editions.js?v=2ed41b79","./js/engine.js":"./js/engine.js?v=2ed41b79","./js/fx.js":"./js/fx.js?v=2ed41b79","./js/local.js":"./js/local.js?v=2ed41b79","./js/looks.js":"./js/looks.js?v=2ed41b79","./js/main.js":"./js/main.js?v=2ed41b79","./js/net.js":"./js/net.js?v=2ed41b79","./js/profile.js":"./js/profile.js?v=2ed41b79","./js/room.js":"./js/room.js?v=2ed41b79","./js/scan.js":"./js/scan.js?v=2ed41b79","./js/sound.js":"./js/sound.js?v=2ed41b79","./js/sprites.js":"./js/sprites.js?v=2ed41b79","./js/table.js":"./js/table.js?v=2ed41b79","./js/ui.js":"./js/ui.js?v=2ed41b79","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=2ed41b79"}}</script><link rel="modulepreload" href="js/config.js?v=2ed41b79"><link rel="modulepreload" href="js/drag.js?v=2ed41b79"><link rel="modulepreload" href="js/editions.js?v=2ed41b79"><link rel="modulepreload" href="js/engine.js?v=2ed41b79"><link rel="modulepreload" href="js/fx.js?v=2ed41b79"><link rel="modulepreload" href="js/local.js?v=2ed41b79"><link rel="modulepreload" href="js/looks.js?v=2ed41b79"><link rel="modulepreload" href="js/main.js?v=2ed41b79"><link rel="modulepreload" href="js/net.js?v=2ed41b79"><link rel="modulepreload" href="js/profile.js?v=2ed41b79"><link rel="modulepreload" href="js/room.js?v=2ed41b79"><link rel="modulepreload" href="js/scan.js?v=2ed41b79"><link rel="modulepreload" href="js/sound.js?v=2ed41b79"><link rel="modulepreload" href="js/sprites.js?v=2ed41b79"><link rel="modulepreload" href="js/table.js?v=2ed41b79"><link rel="modulepreload" href="js/ui.js?v=2ed41b79">
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -50,6 +50,7 @@
     <nav class="extras">
       <button type="button" class="btn dark" data-open="stats">Achievements</button>
       <button type="button" class="btn dark" data-open="options">Options</button>
+      <button type="button" class="btn dark" data-open="offline">Play without Internet</button>
       <button type="button" id="install" class="btn dark" hidden>Install the app</button>
     </nav>
     <p class="legal">Fan-made game, not affiliated with Mattel. UNO is a Mattel trademark.</p>
@@ -61,8 +62,9 @@
     <section class="panel invite">
       <p class="room-code" id="room-code" aria-label="Room code"></p>
       <canvas id="qr" role="img" aria-label="QR code to join the room"></canvas>
-      <p>Scan the QR code with another phone, or open the site and enter the code.</p>
+      <p id="invite-text">Scan the QR code with another phone, or open the site and enter the code.</p>
       <button type="button" id="share" class="btn dark">Copy the link</button>
+      <button type="button" id="add-local" class="btn dark"></button>
     </section>
     <section class="panel choose">
       <h2>Version</h2>
@@ -170,6 +172,7 @@
   <dialog id="menu" class="panel">
     <h2>Room <span id="menu-code"></span></h2>
     <ul id="menu-players" class="players well"></ul>
+    <button type="button" id="menu-local" class="btn dark">Add or reconnect a player by QR</button>
     <button type="button" id="open-rules" class="btn orange">Rules</button>
     <button type="button" class="btn dark" data-open="options">Options</button>
     <button type="button" class="btn red home" data-leave><i></i>Back to home</button>
@@ -200,6 +203,37 @@
     </ul>
     <p class="hint">From the icon, the game opens in full screen. The app keeps its own name, statistics and achievements, separate from Safari's.</p>
     <button type="button" class="btn blue" data-close>Got it</button>
+  </dialog>
+
+  <dialog id="offline" class="panel">
+    <h2>Play without Internet</h2>
+    <ul class="how">
+      <li><b>Same Wi-Fi</b>Connect every phone to the same Wi-Fi, or to one phone's hotspot. It doesn't need Internet.</li>
+      <li><b>One player hosts</b>They create the room and show a QR code to each friend, one at a time.</li>
+      <li><b>The friend answers</b>They scan it, then show the host the code that appears on their screen.</li>
+    </ul>
+    <p id="offline-ready" class="well" role="status"></p>
+    <button type="button" id="offline-create" class="btn blue">Create an offline room</button>
+    <button type="button" id="offline-join" class="btn orange">Scan the host's code</button>
+    <button type="button" class="btn dark" data-close>Close</button>
+  </dialog>
+
+  <dialog id="link" class="panel">
+    <h2>Add a player</h2>
+    <p><b>1.</b> Your friend scans this code with their phone's camera.</p>
+    <canvas id="link-qr" class="qr" role="img" aria-label="QR code for your friend to scan"></canvas>
+    <p><b>2.</b> Point this camera at the code on their screen.</p>
+    <video id="link-video" class="lens" muted playsinline></video>
+    <p id="link-status" class="well" role="status"></p>
+    <button type="button" class="btn blue" data-close>Done</button>
+  </dialog>
+
+  <dialog id="reply" class="panel">
+    <h2 id="reply-title"></h2>
+    <p id="reply-text"></p>
+    <video id="reply-video" class="lens" muted playsinline></video>
+    <canvas id="reply-qr" class="qr" role="img" aria-label="QR code to show the host"></canvas>
+    <button type="button" id="reply-cancel" class="btn dark">Cancel</button>
   </dialog>
 
   <dialog id="look" class="panel">
@@ -241,6 +275,6 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=d9880a49"></script>
+  <script type="module" src="js/main.js?v=2ed41b79"></script>
 </body>
 </html>

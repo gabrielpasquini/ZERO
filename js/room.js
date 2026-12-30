@@ -32,6 +32,7 @@ export class Room {
   constructor({ send, drop, onLocal, onSave, saved, hostName, look }) {
     Object.assign(this, { send, drop, onLocal, onSave });
     this.code = saved?.code ?? null;
+    this.offline = saved?.offline ?? false; // stanza senza server: si entra solo con il QR a vicenda
     this.phase = saved?.phase ?? 'lobby'; // lobby | game | end
     this.opts = saved?.opts ?? { edition: 'classic', dares: 'family' };
     this.opts.time ??= 30;
@@ -151,12 +152,13 @@ export class Room {
   }
 
   // Chi può prendere il posto dell'arbitro: i primi due ospiti collegati, che ne tengono una copia.
+  // Chi è entrato con il QR no: senza server gli altri non lo ritroverebbero.
   get heirs() {
-    return this.players.filter((p) => !p.bot && !p.host && this.conns.has(p.id)).slice(0, 2);
+    return this.players.filter((p) => !p.bot && !p.host && this.conns.has(p.id) && !this.conns.get(p.id).local).slice(0, 2);
   }
 
   snapshot() {
-    return { code: this.code, phase: this.phase, opts: this.opts, game: this.game, players: this.players, cup: this.cup, key: this.key };
+    return { code: this.code, offline: this.offline, phase: this.phase, opts: this.opts, game: this.game, players: this.players, cup: this.cup, key: this.key };
   }
 
   // Il padrone di casa esce: la stanza passa al primo erede. Ritorna false se non c'è nessuno.
@@ -274,6 +276,7 @@ export class Room {
     this.schedule();
     const room = {
       code: this.code,
+      offline: this.offline,
       phase: this.phase,
       key: this.key,
       opts: this.opts,

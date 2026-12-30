@@ -80,7 +80,7 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .who-am-i { display: flex; align-items: center; gap: calc(6 * var(--u)); }
 #my-look { width: 48px; height: 48px; cursor: pointer; }
 .extras { display: grid; grid-template-columns: auto auto; gap: calc(6 * var(--u)); width: min(100%, 380px); }
-.extras #install { grid-column: 1 / -1; }
+.extras [data-open=offline], .extras #install { grid-column: 1 / -1; }
 .hint { color: var(--dim); line-height: .95; }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, 57px); gap: calc(8 * var(--u)); justify-content: center; }
 .choices > * { cursor: pointer; }
@@ -121,6 +121,9 @@ input[type=checkbox]:checked { background: linear-gradient(var(--gold), var(--go
 .invite { text-align: center; }
 .room-code { font-size: calc(18.6667 * 2 * var(--t)); line-height: .8; color: var(--gold); text-shadow: 0 calc(2 * var(--t)) 0 var(--ink); }
 #qr { width: 185px; }
+.qr { display: block; margin: 0 auto; }
+.lens { display: block; width: min(100%, 280px); aspect-ratio: 4 / 3; margin: 0 auto; object-fit: cover; background: #1b282d; }
+.lens[hidden], .qr[hidden] { display: none; }
 #editions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(3 * var(--u)); }
 .edition { --f: var(--f-well); display: flex; align-items: center; gap: 6px; text-align: left; padding: 0; background: none; color: var(--text); font: 400 var(--body)/.85 Jersey, monospace; cursor: pointer; }
 .edition .card { --card-w: 38px; --card-h: 56px; }
