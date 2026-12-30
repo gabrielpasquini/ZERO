@@ -27,9 +27,9 @@ export function buildDeck(edition, rng = Math.random) {
 
 export function playersProblem(edition, n) {
   const need = EDITIONS[edition].players;
-  if (need && n !== need) return `Questa versione si gioca esattamente in ${need}.`;
-  if (n < MIN_PLAYERS) return 'Servono almeno 2 giocatori.';
-  if (n > MAX_PLAYERS) return `Al massimo ${MAX_PLAYERS} giocatori.`;
+  if (need && n !== need) return `This version needs exactly ${need} players.`;
+  if (n < MIN_PLAYERS) return 'You need at least 2 players.';
+  if (n > MAX_PLAYERS) return `${MAX_PLAYERS} players at most.`;
   return null;
 }
 
@@ -188,8 +188,8 @@ export function options(s, seat) {
 
 // Applica una mossa. Ritorna null se è valida, altrimenti il motivo del rifiuto.
 export function act(s, seat, a, rng = Math.random) {
-  if (s.winners) return 'La partita è finita';
-  if (!s.players[seat] || !a || typeof a !== 'object') return 'Mossa non valida';
+  if (s.winners) return 'The game is over';
+  if (!s.players[seat] || !a || typeof a !== 'object') return 'Invalid move';
   const turn = new Turn(s, rng);
   const error = turn.run(seat, a);
   if (error) return error;
@@ -214,19 +214,19 @@ class Turn {
     const { s } = this;
     if (a.type === 'call') return this.call(seat);
     if (a.type === 'catch') return this.catch(seat, a.seat);
-    if (s.ask) return a.type === 'answer' ? this.answer(seat, a) : 'Prima bisogna completare la scelta in corso';
+    if (s.ask) return a.type === 'answer' ? this.answer(seat, a) : 'The current choice has to be made first';
     if (a.type === 'play') return this.play(seat, a);
-    if (s.turn !== seat) return 'Non è il tuo turno';
+    if (s.turn !== seat) return 'It\'s not your turn';
     if (a.type === 'draw') return this.drawAction(seat);
     if (a.type === 'pass') return this.pass(seat);
-    return 'Mossa non valida';
+    return 'Invalid move';
   }
 
   call(seat) {
     const { s } = this;
     // A squadre anche il compagno può chiamare.
     const who = s.rules.teams && !this.canCall(seat) ? partner(s, seat) : seat;
-    if (!this.canCall(who)) return 'Non è il momento di chiamare ULTIMA';
+    if (!this.canCall(who)) return 'You can\'t call LAST CARD now';
     Object.assign(s.players[who], { called: true, exposed: false });
     this.emit('call', { seat: who });
     return null;
@@ -238,7 +238,7 @@ class Turn {
 
   catch(seat, targetSeat) {
     const target = this.s.players[targetSeat];
-    if (!target || targetSeat === seat || !target.exposed || this.s.players[seat].out) return 'Troppo tardi';
+    if (!target || targetSeat === seat || !target.exposed || this.s.players[seat].out) return 'Too late';
     this.emit('catch', { seat: targetSeat, by: seat });
     this.penalty(targetSeat, 2);
     return null;
@@ -344,7 +344,7 @@ class Turn {
 
   drawAction(seat) {
     const { s } = this;
-    if (s.drawn !== null || s.second) return 'Hai già pescato';
+    if (s.drawn !== null || s.second) return 'You\'ve already drawn';
     const p = s.players[seat];
 
     if (s.mini) {
@@ -386,7 +386,7 @@ class Turn {
 
   pass(seat) {
     const { s } = this;
-    if (!canPass(s)) return s.drawn === null ? 'Prima devi pescare' : 'Devi giocare la carta pescata';
+    if (!canPass(s)) return s.drawn === null ? 'You have to draw first' : 'You have to play the card you drew';
     this.emit('pass', { seat });
     if (s.lit) this.press(seat, s.lit[Math.floor(this.rng() * s.lit.length)]);
     if (!s.ask) this.goto(after(s, seat));
@@ -401,19 +401,19 @@ class Turn {
     const card = p.hand.find((c) => c.id === a.id);
     const pile = s.lit ? a.pile : 0;
     const flex = !!a.flex;
-    if (!card || !s.piles[pile]) return 'Mossa non valida';
-    if (!canPlay(s, seat, card, { flex, pile })) return s.turn === seat ? 'Questa carta non si può giocare' : 'Non è il tuo turno';
+    if (!card || !s.piles[pile]) return 'Invalid move';
+    if (!canPlay(s, seat, card, { flex, pile })) return s.turn === seat ? 'You can\'t play this card' : 'It\'s not your turn';
     const f = face(s, card);
     const u = used(f, flex);
 
     const needs = needsOf(s, seat, u);
-    if (needs.includes('color') && !colorsOf(s).includes(a.color)) return 'Scegli un colore';
+    if (needs.includes('color') && !colorsOf(s).includes(a.color)) return 'Choose a color';
     const foes = others(s, seat);
-    if (needs.includes('target') && !foes.includes(a.target)) return 'Scegli un giocatore';
+    if (needs.includes('target') && !foes.includes(a.target)) return 'Choose a player';
     const target = needs.includes('target') ? a.target : foes[0];
     let pair = active(s).slice(0, 2);
     if (needs.includes('pair')) {
-      if (!Array.isArray(a.pair) || a.pair.length !== 2 || a.pair[0] === a.pair[1] || !a.pair.every((x) => active(s).includes(x))) return 'Scegli due giocatori';
+      if (!Array.isArray(a.pair) || a.pair.length !== 2 || a.pair[0] === a.pair[1] || !a.pair.every((x) => active(s).includes(x))) return 'Choose two players';
       pair = [...a.pair];
     }
 
@@ -751,15 +751,15 @@ class Turn {
   answer(seat, a) {
     const { s } = this;
     const q = s.ask;
-    if (!q.seats.includes(seat) || q.answers[seat] !== undefined) return 'Non devi scegliere tu';
+    if (!q.seats.includes(seat) || q.answers[seat] !== undefined) return 'This choice isn\'t yours';
     const v = a.value;
     const kind = askKind(q.type);
-    if (kind === 'color' && !colorsOf(s).includes(v)) return 'Scegli un colore';
-    if (kind === 'target' && !others(s, seat).includes(v)) return 'Scegli un giocatore';
-    if (kind === 'card' && !s.players[seat].hand.some((c) => c.id === v)) return 'Scegli una carta';
-    if (kind === 'fool' && !q.offers[seat].includes(v)) return 'Scegli un matto';
-    if (kind === 'yesno' && typeof v !== 'boolean') return 'Scegli una risposta';
-    if (kind === 'second' && v !== null && !s.players[seat].hand.some((c) => c.id === v && face(s, c).color === q.color)) return 'Scegli una carta dello stesso colore';
+    if (kind === 'color' && !colorsOf(s).includes(v)) return 'Choose a color';
+    if (kind === 'target' && !others(s, seat).includes(v)) return 'Choose a player';
+    if (kind === 'card' && !s.players[seat].hand.some((c) => c.id === v)) return 'Choose a card';
+    if (kind === 'fool' && !q.offers[seat].includes(v)) return 'Choose a fool';
+    if (kind === 'yesno' && typeof v !== 'boolean') return 'Choose an answer';
+    if (kind === 'second' && v !== null && !s.players[seat].hand.some((c) => c.id === v && face(s, c).color === q.color)) return 'Choose a card of the same color';
 
     q.answers[seat] = v;
     if (Object.keys(q.answers).length < q.seats.length) return null;

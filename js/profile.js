@@ -25,19 +25,19 @@ const wonIn = (s) => Object.values(s.byEdition).filter(([, wins]) => wins).lengt
 
 // Ogni traguardo regala un personaggio o un dorso.
 export const GOALS = {
-  first: { name: 'Si comincia', text: 'Vinci una partita', goal: 1, now: (s) => s.wins, avatar: 'drago' },
-  five: { name: 'Ci prendo gusto', text: 'Vinci 5 partite', goal: 5, now: (s) => s.wins, back: 'stelle' },
-  twenty: { name: 'Sua maestà', text: 'Vinci 20 partite', goal: 20, now: (s) => s.wins, avatar: 're' },
-  streak: { name: 'In fiamme', text: 'Vinci 3 partite di fila', goal: 3, now: (s) => s.best, back: 'fiamme' },
-  games: { name: 'Non di questo mondo', text: 'Finisci 25 partite', goal: 25, now: (s) => s.games, avatar: 'alieno' },
-  calls: { name: 'A gran voce', text: 'Chiama ULTIMA 10 volte', goal: 10, now: (s) => s.calls, back: 'onde' },
-  catches: { name: 'Nell\'ombra', text: 'Becca 5 giocatori che hanno dimenticato ULTIMA', goal: 5, now: (s) => s.catches, avatar: 'ninja' },
-  curious: { name: 'Curiosità', text: 'Finisci una partita in 6 versioni diverse', goal: 6, now: played, back: 'rombi' },
-  master: { name: 'Mille trucchi', text: 'Vinci in 6 versioni diverse', goal: 6, now: wonIn, avatar: 'mago' },
-  comeback: { name: 'Risorgere', text: 'Vinci dopo aver avuto 15 carte in mano', goal: 1, now: (s) => s.comeback, avatar: 'teschio' },
-  specials: { name: 'Cattiveria', text: 'Gioca 100 carte speciali', goal: 100, now: (s) => s.specials, back: 'teschi' },
-  fools: { name: 'Tutto matto', text: 'Vinci una partita nella versione Matti', goal: 1, now: (s) => s.byEdition.fools?.[1] ?? 0, avatar: 'giullare' },
-  cup: { name: 'Sul podio', text: 'Vinci un torneo', goal: 1, now: (s) => s.cups, back: 'corona' },
+  first: { name: 'Off we go', text: 'Win a game', goal: 1, now: (s) => s.wins, avatar: 'drago' },
+  five: { name: 'Getting the hang of it', text: 'Win 5 games', goal: 5, now: (s) => s.wins, back: 'stelle' },
+  twenty: { name: 'Your Majesty', text: 'Win 20 games', goal: 20, now: (s) => s.wins, avatar: 're' },
+  streak: { name: 'On fire', text: 'Win 3 games in a row', goal: 3, now: (s) => s.best, back: 'fiamme' },
+  games: { name: 'Out of this world', text: 'Finish 25 games', goal: 25, now: (s) => s.games, avatar: 'alieno' },
+  calls: { name: 'Loud and clear', text: 'Call LAST CARD 10 times', goal: 10, now: (s) => s.calls, back: 'onde' },
+  catches: { name: 'In the shadows', text: 'Catch 5 players who forgot to call LAST CARD', goal: 5, now: (s) => s.catches, avatar: 'ninja' },
+  curious: { name: 'Curious', text: 'Finish a game in 6 different versions', goal: 6, now: played, back: 'rombi' },
+  master: { name: 'Full of tricks', text: 'Win in 6 different versions', goal: 6, now: wonIn, avatar: 'mago' },
+  comeback: { name: 'Back from the dead', text: 'Win after holding 15 cards', goal: 1, now: (s) => s.comeback, avatar: 'teschio' },
+  specials: { name: 'Pure evil', text: 'Play 100 special cards', goal: 100, now: (s) => s.specials, back: 'teschi' },
+  fools: { name: 'Fooling around', text: 'Win a game of Fools', goal: 1, now: (s) => s.byEdition.fools?.[1] ?? 0, avatar: 'giullare' },
+  cup: { name: 'On the podium', text: 'Win a tournament', goal: 1, now: (s) => s.cups, back: 'corona' },
 };
 export const goalOf = (kind, name) => Object.entries(GOALS).find(([, g]) => g[kind] === name);
 export const unlocked = (kind, name) => {

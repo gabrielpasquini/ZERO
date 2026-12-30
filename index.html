@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#17233a">
-  <meta name="description" content="ZERO: gioco di carte in pixel per 2-10 giocatori, in 13 versioni. Apri il sito, crea una stanza, gioca.">
-  <title>ZERO, il gioco di carte</title>
+  <meta name="description" content="ZERO: a pixel card game for 2-10 players, in 13 versions. Open the site, create a room, play.">
+  <title>ZERO, the card game</title>
   <link rel="icon" href="icons/icon-32.png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,9 +13,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ZERO">
   <link rel="preload" href="fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=bc2f97bc">
-  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=bc2f97bc">
-  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=bc2f97bc","./js/drag.js":"./js/drag.js?v=bc2f97bc","./js/editions.js":"./js/editions.js?v=bc2f97bc","./js/engine.js":"./js/engine.js?v=bc2f97bc","./js/fx.js":"./js/fx.js?v=bc2f97bc","./js/looks.js":"./js/looks.js?v=bc2f97bc","./js/main.js":"./js/main.js?v=bc2f97bc","./js/net.js":"./js/net.js?v=bc2f97bc","./js/profile.js":"./js/profile.js?v=bc2f97bc","./js/room.js":"./js/room.js?v=bc2f97bc","./js/sound.js":"./js/sound.js?v=bc2f97bc","./js/sprites.js":"./js/sprites.js?v=bc2f97bc","./js/table.js":"./js/table.js?v=bc2f97bc","./js/ui.js":"./js/ui.js?v=bc2f97bc","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=bc2f97bc"}}</script><link rel="modulepreload" href="js/config.js?v=bc2f97bc"><link rel="modulepreload" href="js/drag.js?v=bc2f97bc"><link rel="modulepreload" href="js/editions.js?v=bc2f97bc"><link rel="modulepreload" href="js/engine.js?v=bc2f97bc"><link rel="modulepreload" href="js/fx.js?v=bc2f97bc"><link rel="modulepreload" href="js/looks.js?v=bc2f97bc"><link rel="modulepreload" href="js/main.js?v=bc2f97bc"><link rel="modulepreload" href="js/net.js?v=bc2f97bc"><link rel="modulepreload" href="js/profile.js?v=bc2f97bc"><link rel="modulepreload" href="js/room.js?v=bc2f97bc"><link rel="modulepreload" href="js/sound.js?v=bc2f97bc"><link rel="modulepreload" href="js/sprites.js?v=bc2f97bc"><link rel="modulepreload" href="js/table.js?v=bc2f97bc"><link rel="modulepreload" href="js/ui.js?v=bc2f97bc">
+  <link rel="stylesheet" href="css/style.css?v=d9880a49">
+  <link rel="preload" as="script" id="peer-lib" href="vendor/peerjs.min.js?v=d9880a49">
+  <script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=d9880a49","./js/drag.js":"./js/drag.js?v=d9880a49","./js/editions.js":"./js/editions.js?v=d9880a49","./js/engine.js":"./js/engine.js?v=d9880a49","./js/fx.js":"./js/fx.js?v=d9880a49","./js/looks.js":"./js/looks.js?v=d9880a49","./js/main.js":"./js/main.js?v=d9880a49","./js/net.js":"./js/net.js?v=d9880a49","./js/profile.js":"./js/profile.js?v=d9880a49","./js/room.js":"./js/room.js?v=d9880a49","./js/sound.js":"./js/sound.js?v=d9880a49","./js/sprites.js":"./js/sprites.js?v=d9880a49","./js/table.js":"./js/table.js?v=d9880a49","./js/ui.js":"./js/ui.js?v=d9880a49","./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=d9880a49"}}</script><link rel="modulepreload" href="js/config.js?v=d9880a49"><link rel="modulepreload" href="js/drag.js?v=d9880a49"><link rel="modulepreload" href="js/editions.js?v=d9880a49"><link rel="modulepreload" href="js/engine.js?v=d9880a49"><link rel="modulepreload" href="js/fx.js?v=d9880a49"><link rel="modulepreload" href="js/looks.js?v=d9880a49"><link rel="modulepreload" href="js/main.js?v=d9880a49"><link rel="modulepreload" href="js/net.js?v=d9880a49"><link rel="modulepreload" href="js/profile.js?v=d9880a49"><link rel="modulepreload" href="js/room.js?v=d9880a49"><link rel="modulepreload" href="js/sound.js?v=d9880a49"><link rel="modulepreload" href="js/sprites.js?v=d9880a49"><link rel="modulepreload" href="js/table.js?v=d9880a49"><link rel="modulepreload" href="js/ui.js?v=d9880a49">
   <script>
     // Se il gioco non riesce a partire lo si dice, invece di lasciare pulsanti che non fanno nulla.
     addEventListener('error', () => {
@@ -23,8 +23,8 @@
       const box = document.getElementById('busy');
       if (!box) return;
       box.hidden = false;
-      box.children[0].textContent = 'Il gioco non si è caricato bene.';
-      box.children[1].textContent = 'Ricarica la pagina';
+      box.children[0].textContent = 'The game didn\'t load properly.';
+      box.children[1].textContent = 'Reload the page';
       box.children[1].onclick = () => location.reload();
     }, true);
   </script>
@@ -36,65 +36,65 @@
     <div id="fan" aria-hidden="true"></div>
     <canvas class="logo" role="img" aria-label="ZERO"></canvas>
     <form id="home-form" class="panel" autocomplete="off">
-      <label for="name">Personaggio e nome</label>
+      <label for="name">Character and name</label>
       <div class="who-am-i">
-        <button type="button" id="my-look" class="avatar" aria-label="Scegli il personaggio"></button>
-        <input id="name" maxlength="12" required placeholder="Es. Lucia" autocapitalize="words" enterkeyhint="done">
+        <button type="button" id="my-look" class="avatar" aria-label="Choose your character"></button>
+        <input id="name" maxlength="12" required placeholder="e.g. Lucy" autocapitalize="words" enterkeyhint="done">
       </div>
-      <button type="button" id="create" class="btn blue">Crea una stanza</button>
+      <button type="button" id="create" class="btn blue">Create a room</button>
       <div class="join">
-        <input id="code" maxlength="4" placeholder="CODICE" aria-label="Codice della stanza" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
-        <button type="submit" id="join" class="btn orange">Entra</button>
+        <input id="code" maxlength="4" placeholder="CODE" aria-label="Room code" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <button type="submit" id="join" class="btn orange">Join</button>
       </div>
     </form>
     <nav class="extras">
-      <button type="button" class="btn dark" data-open="stats">Traguardi</button>
-      <button type="button" class="btn dark" data-open="options">Opzioni</button>
-      <button type="button" id="install" class="btn dark" hidden>Installa l'app</button>
+      <button type="button" class="btn dark" data-open="stats">Achievements</button>
+      <button type="button" class="btn dark" data-open="options">Options</button>
+      <button type="button" id="install" class="btn dark" hidden>Install the app</button>
     </nav>
-    <p class="legal">Gioco amatoriale, non affiliato a Mattel. UNO è un marchio di Mattel.</p>
-    <noscript>Per giocare serve JavaScript.</noscript>
+    <p class="legal">Fan-made game, not affiliated with Mattel. UNO is a Mattel trademark.</p>
+    <noscript>You need JavaScript to play.</noscript>
   </main>
 
   <main id="room" class="screen" hidden>
-    <button type="button" class="btn red home" data-leave><i></i>Torna alla home</button>
+    <button type="button" class="btn red home" data-leave><i></i>Back to home</button>
     <section class="panel invite">
-      <p class="room-code" id="room-code" aria-label="Codice della stanza"></p>
-      <canvas id="qr" role="img" aria-label="Codice QR per entrare nella stanza"></canvas>
-      <p>Inquadra il QR con un altro telefono, oppure apri il sito e scrivi il codice.</p>
-      <button type="button" id="share" class="btn dark">Copia il link</button>
+      <p class="room-code" id="room-code" aria-label="Room code"></p>
+      <canvas id="qr" role="img" aria-label="QR code to join the room"></canvas>
+      <p>Scan the QR code with another phone, or open the site and enter the code.</p>
+      <button type="button" id="share" class="btn dark">Copy the link</button>
     </section>
     <section class="panel choose">
-      <h2>Versione</h2>
-      <div id="editions" role="radiogroup" aria-label="Versione del gioco"></div>
+      <h2>Version</h2>
+      <div id="editions" role="radiogroup" aria-label="Game version"></div>
       <div id="edition-info" class="well">
         <h3 id="edition-name"></h3>
         <p id="edition-text"></p>
         <ul id="edition-how" class="how"></ul>
         <div id="edition-cards"></div>
-        <button type="button" id="edition-rules" class="btn dark">Spiega le carte</button>
+        <button type="button" id="edition-rules" class="btn dark">Explain the cards</button>
         <div id="edition-options"></div>
       </div>
     </section>
     <section class="panel people">
-      <h2>Giocatori <span id="room-count"></span></h2>
+      <h2>Players <span id="room-count"></span></h2>
       <ul id="room-players" class="players"></ul>
       <button type="button" id="to-edition" class="btn dark"></button>
       <div id="host-tools">
         <div class="pair">
-          <button type="button" id="add-bot" class="btn dark">+ Computer</button>
-          <button type="button" id="shuffle" class="btn dark">Mescola posti</button>
+          <button type="button" id="add-bot" class="btn dark">+ Bot</button>
+          <button type="button" id="shuffle" class="btn dark">Shuffle seats</button>
         </div>
-        <button type="button" id="start" class="btn blue big">Gioca</button>
+        <button type="button" id="start" class="btn blue big">Play</button>
       </div>
       <p id="room-wait"></p>
       <div id="times">
-        <h3>Tempo per ogni mossa</h3>
+        <h3>Time for each move</h3>
         <div></div>
       </div>
-      <button type="button" class="btn dark" data-open="look">Cambia personaggio</button>
+      <button type="button" class="btn dark" data-open="look">Change character</button>
       <div id="cups">
-        <h3>Torneo a punti</h3>
+        <h3>Tournament</h3>
         <div></div>
         <p class="hint" id="cups-text"></p>
       </div>
@@ -105,19 +105,19 @@
     <aside id="side">
       <div id="banner"><b></b><small></small></div>
       <div class="stats">
-        <div class="stat" id="stat-color"><small>Colore</small><i class="suit"></i><b></b></div>
-        <div class="stat" id="stat-pending"><small>In arrivo</small><b></b></div>
-        <div class="stat" id="stat-deck"><small>Mazzo</small><b></b></div>
+        <div class="stat" id="stat-color"><small>Color</small><i class="suit"></i><b></b></div>
+        <div class="stat" id="stat-pending"><small>Incoming</small><b></b></div>
+        <div class="stat" id="stat-deck"><small>Deck</small><b></b></div>
       </div>
       <ol id="log" aria-live="polite"></ol>
-      <button type="button" id="go-home" class="btn red home" data-leave aria-label="Torna alla home"><i></i><span>Torna alla home</span></button>
+      <button type="button" id="go-home" class="btn red home" data-leave aria-label="Back to home"><i></i><span>Back to home</span></button>
       <button type="button" id="open-menu" class="btn orange">Menu</button>
     </aside>
     <section id="felt">
       <div id="ring" aria-hidden="true"><canvas></canvas><canvas></canvas></div>
       <ul id="opponents"></ul>
       <div id="table">
-        <button type="button" id="deck" class="card" aria-label="Pesca una carta"></button>
+        <button type="button" id="deck" class="card" aria-label="Draw a card"></button>
         <div id="piles"></div>
         <div id="mini" hidden></div>
       </div>
@@ -128,20 +128,20 @@
       <i id="token" aria-hidden="true"></i>
     </section>
     <section id="mine">
-      <div id="hand" role="group" aria-label="Le tue carte"></div>
+      <div id="hand" role="group" aria-label="Your cards"></div>
       <div class="actions">
-        <button type="button" id="say" class="btn dark" aria-label="Reazioni" aria-expanded="false"><i></i></button>
+        <button type="button" id="say" class="btn dark" aria-label="Reactions" aria-expanded="false"><i></i></button>
         <span id="me"></span>
         <button type="button" id="draw" class="btn orange"></button>
-        <button type="button" id="call" class="btn red">ULTIMA!</button>
+        <button type="button" id="call" class="btn red">LAST CARD!</button>
       </div>
-      <div id="says" class="panel" role="group" aria-label="Reazioni" hidden></div>
+      <div id="says" class="panel" role="group" aria-label="Reactions" hidden></div>
     </section>
     <div id="chooser" class="panel" role="dialog" aria-labelledby="chooser-title" hidden>
       <h2 id="chooser-title"></h2>
       <p id="chooser-text"></p>
       <div id="chooser-options"></div>
-      <button type="button" id="chooser-cancel" class="link">Annulla</button>
+      <button type="button" id="chooser-cancel" class="link">Cancel</button>
     </div>
     <div id="wheel" hidden><canvas width="60" height="60"></canvas><p></p></div>
   </main>
@@ -153,94 +153,94 @@
     <ol id="end-players" class="players well"></ol>
     <p id="end-goals"></p>
     <div id="end-host" class="stack">
-      <button type="button" id="again" class="btn blue big">Altra partita</button>
-      <button type="button" id="to-lobby" class="btn orange">Cambia versione</button>
+      <button type="button" id="again" class="btn blue big">Play again</button>
+      <button type="button" id="to-lobby" class="btn orange">Change version</button>
     </div>
-    <p id="end-wait">Chi ha creato la stanza può iniziare un'altra partita.</p>
-    <button type="button" class="btn red home" data-leave><i></i>Torna alla home</button>
+    <p id="end-wait">The host can start another game.</p>
+    <button type="button" class="btn red home" data-leave><i></i>Back to home</button>
   </dialog>
 
   <dialog id="quit" class="panel">
-    <h2>Tornare alla home?</h2>
+    <h2>Go back home?</h2>
     <p id="quit-text"></p>
-    <button type="button" id="quit-yes" class="btn red home"><i></i>Torna alla home</button>
-    <button type="button" class="btn blue" data-close>Resto qui</button>
+    <button type="button" id="quit-yes" class="btn red home"><i></i>Back to home</button>
+    <button type="button" class="btn blue" data-close>Stay here</button>
   </dialog>
 
   <dialog id="menu" class="panel">
-    <h2>Stanza <span id="menu-code"></span></h2>
+    <h2>Room <span id="menu-code"></span></h2>
     <ul id="menu-players" class="players well"></ul>
-    <button type="button" id="open-rules" class="btn orange">Regole</button>
-    <button type="button" class="btn dark" data-open="options">Opzioni</button>
-    <button type="button" class="btn red home" data-leave><i></i>Torna alla home</button>
-    <button type="button" class="btn blue" data-close>Torna al gioco</button>
+    <button type="button" id="open-rules" class="btn orange">Rules</button>
+    <button type="button" class="btn dark" data-open="options">Options</button>
+    <button type="button" class="btn red home" data-leave><i></i>Back to home</button>
+    <button type="button" class="btn blue" data-close>Back to the game</button>
   </dialog>
 
   <dialog id="options" class="panel">
-    <h2>Opzioni</h2>
+    <h2>Options</h2>
     <div class="pair">
       <button type="button" data-toggle="fx" class="btn dark"></button>
       <button type="button" data-toggle="music" class="btn dark"></button>
     </div>
     <button type="button" id="full" class="btn dark" hidden></button>
     <button type="button" id="blind" class="btn dark"></button>
-    <p class="hint">Per daltonici: ogni colore ha un simbolo grande sulla carta e tinte più facili da distinguere.</p>
+    <p class="hint">For color blind players: every color gets a large symbol on its cards and shades that are easier to tell apart.</p>
     <button type="button" id="hear" class="btn dark"></button>
     <button type="button" id="motion" class="btn dark"></button>
     <button type="button" id="crt" class="btn dark"></button>
-    <button type="button" class="btn blue" data-close>Fatto</button>
+    <button type="button" class="btn blue" data-close>Done</button>
   </dialog>
 
   <dialog id="install-how" class="panel">
-    <h2>ZERO nella schermata Home</h2>
+    <h2>ZERO on your Home Screen</h2>
     <ul class="how">
-      <li>Apri questa pagina in Safari.</li>
-      <li>Tocca il pulsante Condividi, il quadrato con la freccia verso l'alto.</li>
-      <li>Scegli «Aggiungi alla schermata Home» e conferma.</li>
+      <li>Open this page in Safari.</li>
+      <li>Tap the Share button, the square with an arrow pointing up.</li>
+      <li>Choose “Add to Home Screen” and confirm.</li>
     </ul>
-    <p class="hint">Dall'icona il gioco si apre a schermo intero. Nome, statistiche e traguardi dell'app sono separati da quelli di Safari.</p>
-    <button type="button" class="btn blue" data-close>Ho capito</button>
+    <p class="hint">From the icon, the game opens in full screen. The app keeps its own name, statistics and achievements, separate from Safari's.</p>
+    <button type="button" class="btn blue" data-close>Got it</button>
   </dialog>
 
   <dialog id="look" class="panel">
-    <h2>Personaggio</h2>
-    <div id="look-avatars" class="choices" role="radiogroup" aria-label="Personaggio"></div>
-    <h3>Dorso delle carte</h3>
-    <div id="look-backs" class="choices" role="radiogroup" aria-label="Dorso delle carte"></div>
+    <h2>Character</h2>
+    <div id="look-avatars" class="choices" role="radiogroup" aria-label="Character"></div>
+    <h3>Card back</h3>
+    <div id="look-backs" class="choices" role="radiogroup" aria-label="Card back"></div>
     <p id="look-text" class="well" role="status"></p>
-    <button type="button" class="btn blue" data-close>Fatto</button>
+    <button type="button" class="btn blue" data-close>Done</button>
   </dialog>
 
   <dialog id="stats" class="panel">
-    <h2>Traguardi</h2>
+    <h2>Achievements</h2>
     <dl id="stats-numbers" class="well"></dl>
     <ul id="stats-goals"></ul>
-    <p class="hint">Restano salvati solo su questo dispositivo.</p>
-    <button type="button" class="btn blue" data-close>Chiudi</button>
+    <p class="hint">They are only saved on this device.</p>
+    <button type="button" class="btn blue" data-close>Close</button>
   </dialog>
 
   <dialog id="rules" class="panel">
     <h2 id="rules-title"></h2>
     <p id="rules-text"></p>
     <ul id="rules-how" class="how"></ul>
-    <section id="rules-extra"><h3>Varianti attive</h3><ul class="how"></ul></section>
-    <h3>Carte speciali</h3>
+    <section id="rules-extra"><h3>House rules in play</h3><ul class="how"></ul></section>
+    <h3>Special cards</h3>
     <dl id="rules-cards"></dl>
-    <h3>Come si gioca</h3>
-    <p id="rules-base">Al tuo turno gioca una carta con lo stesso colore, numero o simbolo di quella sul tavolo, altrimenti pesca. I jolly vanno su tutto. Vince chi resta senza carte.</p>
+    <h3>How to play</h3>
+    <p id="rules-base">On your turn, play a card with the same color, number or symbol as the one on the table, or draw. Wilds go on anything. The first to run out of cards wins.</p>
     <p id="rules-time"></p>
-    <p><b>ULTIMA!</b> Quando resti con una carta devi premere il pulsante. Se lo dimentichi, gli altri possono toccare «Beccato!» prima del tuo turno successivo e peschi 2 carte.</p>
-    <p><b>Per giocare una carta</b> trascinala o lanciala sul mazzo di scarto. Oppure toccala: parte subito.</p>
-    <p><b>Per sapere cosa fa</b> passaci sopra con il mouse. Sul telefono tienila premuta senza muoverla.</p>
-    <button type="button" class="btn blue" data-close>Ho capito</button>
+    <p><b>LAST CARD!</b> When you are down to one card, you have to press the button. If you forget, the others can tap “Caught!” before your next turn, and you draw 2 cards.</p>
+    <p><b>To play a card,</b> drag it or throw it onto the discard pile. Or just tap it: it plays right away.</p>
+    <p><b>To see what it does,</b> hover over it with the mouse. On a phone, press and hold it without moving.</p>
+    <button type="button" class="btn blue" data-close>Got it</button>
   </dialog>
 
   <div id="tip" class="panel" role="tooltip" hidden><h3></h3><p></p></div>
-  <div id="busy" role="status" hidden><p></p><button type="button" id="busy-cancel" class="btn orange">Annulla</button></div>
+  <div id="busy" role="status" hidden><p></p><button type="button" id="busy-cancel" class="btn orange">Cancel</button></div>
   <div id="toast" role="alert"></div>
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=bc2f97bc"></script>
+  <script type="module" src="js/main.js?v=d9880a49"></script>
 </body>
 </html>

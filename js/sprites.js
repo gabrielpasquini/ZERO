@@ -35,8 +35,8 @@ export function setBigSuits(on) {
 }
 
 export const COLOR_NAMES = {
-  r: 'Rosso', y: 'Giallo', g: 'Verde', b: 'Blu',
-  o: 'Arancio', p: 'Rosa', t: 'Turchese', v: 'Viola',
+  r: 'Red', y: 'Yellow', g: 'Green', b: 'Blue',
+  o: 'Orange', p: 'Pink', t: 'Teal', v: 'Purple',
 };
 
 export const CARD_W = 38;
@@ -376,7 +376,7 @@ function drawFruit(name) {
   const [c, ctx] = canvas(16, 16);
   const skin = FRUITS[name], dark = { y: 'Y', o: 'O', g: 'G', p: 'P', r: 'R', G: 'T' }[skin];
   rounded(ctx, 0, 0, 16, 16, '#33304f');
-  const long = name === 'Limone' || name === 'Cedro' ? 1.2 : 1;
+  const long = name === 'Lemon' || name === 'Citron' ? 1.2 : 1;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     if (Math.hypot((x - 7.5) / long, (y - 9)) > 5.4) continue;
     ctx.fillStyle = INKS[x + y > 20 || y > 12 ? dark : skin];

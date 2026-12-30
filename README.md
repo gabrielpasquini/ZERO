@@ -1,53 +1,55 @@
 # ZERO
 
-Gioco di carte in pixel per 2-10 giocatori, dal browser, in 13 versioni. HTML, CSS e JavaScript, senza installare nulla.
+A pixel card game for 2-10 players, right in the browser, in 13 versions. HTML, CSS and JavaScript, nothing to install.
 
-## Giocare
+**Play it here: https://gabrielpasquini.github.io/ZERO/**
 
-1. Uno apre il sito, scrive il nome e tocca **Crea una stanza**.
-2. Gli altri inquadrano il QR, oppure aprono il sito e scrivono il codice di 4 lettere.
-3. Chi ha creato la stanza preme **Gioca**. Se poi esce o cade la linea, la partita passa a un altro giocatore e continua.
+## How to play
 
-Si può giocare anche da soli contro il computer.
+1. One player opens the site, enters a name and taps **Create a room**.
+2. The others scan the QR code, or open the site and enter the 4-letter code.
+3. Whoever created the room presses **Play**. If they leave or lose the connection, the game passes to another player and goes on.
 
-Ci sono anche tornei a punti da 3, 5 o 7 partite, reazioni veloci, personaggi e dorsi da sbloccare, statistiche (salvate solo sul dispositivo), simboli per daltonici e l'installazione come app nella schermata Home.
+You can also play alone against the computer.
 
-## Versioni
+There are also tournaments of 3, 5 or 7 games, quick reactions, characters and card backs to unlock, statistics (saved only on your device), color blind symbols, and a way to install the game as an app on your Home Screen.
 
-| Versione | Ispirata a | In breve |
+## Versions
+
+| Version | Inspired by | In short |
 | --- | --- | --- |
-| Classica | UNO | Regole di sempre, con varianti: accumulo, 7 e 0, fuori turno, pesca finché puoi |
-| Doppia faccia | UNO Flip! | Lato chiaro e lato scuro |
-| Senza pietà | UNO Show 'em No Mercy | Fino a +10, eliminati a 25 carte |
-| Tutti jolly | UNO All Wild! | Ogni carta è un jolly |
-| Lanciacarte | UNO Attack / Extreme | Il lanciacarte può sparare o fare cilecca |
-| Flessibile | UNO Flex | Carte con un secondo modo, finché hai energia |
-| La ruota | UNO Spin | Carte che fanno girare la ruota |
-| Festa | UNO Party! | Fuori turno, dita puntate, catene |
-| A squadre | UNO Teams! | Due contro due |
-| Tre mazzi | UNO Triple Play | Tre pile che esplodono |
-| Obbligo o pesca | UNO Dare! | Prove dal vivo, con testi originali |
-| Acquazzone | UNO H2O | Jolly che fanno pescare tutti |
-| Matti | solo su ZERO | Ognuno ha un potere che piega le regole |
+| Classic | UNO | The usual rules, with house rules: stacking, 7 and 0, jump in, draw until you can play |
+| Two Sides | UNO Flip! | A light side and a dark side |
+| Brutal | UNO Show 'em No Mercy | Up to +10, knocked out at 25 cards |
+| Pure Wilds | UNO All Wild! | Every card is a wild |
+| Card Cannon | UNO Attack / Extreme | The cannon may fire or misfire |
+| Energy | UNO Flex | Cards with a second mode, as long as you have energy |
+| The Wheel | UNO Spin | Cards that spin the wheel |
+| House Party | UNO Party! | Out-of-turn plays, pointed fingers, chains |
+| Duos | UNO Teams! | Two against two |
+| Three Piles | UNO Triple Play | Three piles that blow up |
+| Dare or Draw | UNO Dare! | Live dares, with original texts |
+| Soaked | UNO H2O | Wilds that make everyone draw |
+| Fools | only in ZERO | Everyone has a power that bends the rules |
 
-Le regole seguono i manuali ufficiali con qualche semplificazione: il jolly +4 si può giocare solo quando è valido (niente sfida), la prima carta è sempre un numero, si contano le vittorie, e i punti solo nei tornei. Per Flessibile, Festa e Acquazzone i manuali non elencano tutte le quantità, quindi il mazzo è una ricostruzione. Le probabilità del lanciacarte e della ruota sono scelte nostre.
+The rules follow the official manuals with a few simplifications: the Wild +4 can only be played when it is allowed (no challenge), the first card is always a number, and wins are counted, with points only in tournaments. For Energy, House Party and Soaked the manuals don't list every quantity, so the deck is a reconstruction. The odds of the cannon and the wheel are our own choice.
 
-Gioco amatoriale, non affiliato a Mattel. UNO è un marchio di Mattel. Grafica, testi e suoni sono originali.
+Fan-made game, not affiliated with Mattel. UNO is a Mattel trademark. Graphics, texts and sounds are original.
 
-## Come si collegano i dispositivi
+## How the devices connect
 
-Le carte viaggiano direttamente tra i dispositivi con WebRTC. Il dispositivo che crea la stanza fa da arbitro: controlla le mosse e manda a ognuno solo le proprie carte. Fanno eccezione i primi due ospiti: i loro dispositivi tengono una copia completa della partita, carte di tutti comprese, per poterla continuare se l'arbitro sparisce. Nel gioco non si vede, ma chi sa usare gli strumenti del browser potrebbe leggerla.
+Cards travel directly between devices over WebRTC. The device that creates the room is the referee: it checks the moves and sends each player only their own cards. The first two guests are an exception: their devices keep a full copy of the game, everyone's cards included, so they can carry on if the referee disappears. The game never shows it, but someone who knows the browser's tools could read it.
 
-WebRTC ha bisogno di un punto d'incontro iniziale, che GitHub Pages non può offrire: per questo si usa il server pubblico gratuito di [PeerJS](https://peerjs.com). Serve quindi Internet per entrare in una stanza. Se il collegamento diretto non riesce, PeerJS può far passare i dati (cifrati) da un suo relay. Per usare un server proprio basta modificare `js/config.js`.
+WebRTC needs a meeting point to get started, which GitHub Pages can't provide, so the game uses the free public [PeerJS](https://peerjs.com) server. This means you need the Internet to join a room. If a direct connection isn't possible, PeerJS can pass the (encrypted) data through one of its relays. To use your own server, just edit `js/config.js`.
 
-Alcune reti Wi-Fi per ospiti (scuole, hotel) impediscono ai dispositivi di vedersi: in quel caso conviene usare l'hotspot di un telefono.
+Some guest Wi-Fi networks (schools, hotels) keep devices from seeing each other: in that case, use a phone's hotspot.
 
-## Sviluppo
+## Development
 
-- `npm start` avvia il sito in locale, `npm test` prova le regole.
-- Dopo ogni modifica a js o css: `npm run version`, così i browser non mescolano file vecchi e nuovi.
-- `js/editions.js` mazzi e testi delle versioni, `js/engine.js` regole, `js/room.js` arbitro e computer, `js/net.js` WebRTC.
-- `js/ui.js` stanza e finestre, `js/table.js` tavolo e animazioni, `js/sprites.js` carte, `js/fx.js` sfondo ed effetti, `js/sound.js` suoni e musica.
-- `js/looks.js` personaggi, dorsi e reazioni, `js/profile.js` statistiche e traguardi, `tools/icons.py` icone dell'app.
+- `npm start` runs the site locally, `npm test` checks the rules.
+- After every change to js or css: `npm run version`, so browsers never mix old and new files.
+- `js/editions.js` decks and texts of the versions, `js/engine.js` rules, `js/room.js` referee and computer players, `js/net.js` WebRTC.
+- `js/ui.js` room and dialogs, `js/table.js` table and animations, `js/sprites.js` cards, `js/fx.js` background and effects, `js/sound.js` sounds and music.
+- `js/looks.js` characters, card backs and reactions, `js/profile.js` statistics and achievements, `tools/icons.py` app icons.
 
-Librerie incluse: PeerJS (MIT), qrcode-generator (MIT). Carattere: Jersey 10 (OFL).
+Bundled libraries: PeerJS (MIT), qrcode-generator (MIT). Font: Jersey 10 (OFL).

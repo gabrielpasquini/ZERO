@@ -1,9 +1,9 @@
 {
   "id": "./",
-  "name": "ZERO, il gioco di carte",
+  "name": "ZERO, the card game",
   "short_name": "ZERO",
-  "description": "Gioco di carte in pixel per 2-10 giocatori.",
-  "lang": "it",
+  "description": "A pixel card game for 2-10 players.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

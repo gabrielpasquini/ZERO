@@ -5,7 +5,7 @@ import { DARES, EDITIONS, OPTIONS } from './editions.js';
 import { randomId } from './net.js';
 import { AVATARS, BACKS, BOT_SAYS, REACTIONS } from './looks.js';
 
-const BOT_NAMES = ['Limone', 'Arancia', 'Cedro', 'Lime', 'Pompelmo', 'Mandarino', 'Bergamotto', 'Clementina', 'Chinotto'];
+const BOT_NAMES = ['Lemon', 'Yuzu', 'Citron', 'Lime', 'Grapefruit', 'Tangerine', 'Bergamot', 'Clementine', 'Kumquat'];
 export const TIMES = [15, 30, 60, 0]; // secondi per ogni mossa, 0 = senza limite
 export const CUPS = [1, 3, 5, 7]; // partite di fila: 1 = partita singola, altrimenti torneo a punti
 const JUDGE_TIME = 120; // chi giudica deve lasciare il tempo di fare la prova
@@ -51,7 +51,7 @@ export class Room {
   }
 
   addPlayer(name, extra = {}) {
-    const base = cleanName(name) || 'Giocatore';
+    const base = cleanName(name) || 'Player';
     let unique = base;
     for (let n = 2; this.players.some((p) => p.name === unique); n++) unique = `${base.slice(0, 10)} ${n}`;
     const p = { id: randomId(6), token: randomId(), name: unique, wins: 0, on: true, bot: false, ...cleanLook(), ...extra };

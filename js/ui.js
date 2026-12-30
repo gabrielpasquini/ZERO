@@ -33,9 +33,9 @@ export function foolEl(name, { card = false, tag = 'i' } = {}) {
   e.style.backgroundImage = (card ? foolCard : foolImage)(name, FOOLS[name].color);
   return e;
 }
-export const likeText = (e) => (e.like ? `come ${e.like}` : 'solo su ZERO');
+export const likeText = (e) => (e.like ? `like ${e.like}` : 'only in ZERO');
 
-export const cardName = (c) => `${CARD_NAMES[c.value] ?? c.value}${c.color === 'w' ? '' : ' ' + COLOR_NAMES[c.color].toLowerCase()}`;
+export const cardName = (c) => `${c.color === 'w' ? '' : COLOR_NAMES[c.color] + ' '}${CARD_NAMES[c.value] ?? c.value}`;
 
 // Spiegazione completa di una carta: nome, effetto, segni particolari.
 export function explain(card, rules = {}, edition) {
@@ -43,13 +43,13 @@ export function explain(card, rules = {}, edition) {
   const lines = [];
   const active = !/^[07]$/.test(card.value) || rules.sevenZero;
   if (says(card.value) && active) lines.push(says(card.value));
-  if (card.mark === 'spin') lines.push('Fa girare la ruota.');
-  if (card.mark === 'power') lines.push('Riaccende la tua energia.');
-  if (card.mark === 'pass') lines.push('Tu e il compagno vi passate una carta.');
+  if (card.mark === 'spin') lines.push('It spins the wheel.');
+  if (card.mark === 'power') lines.push('It turns your energy back on.');
+  if (card.mark === 'pass') lines.push('You and your partner trade a card.');
   if (card.alt) {
     lines.push(card.alt.color !== card.color
-      ? `Con l'energia vale anche come ${COLOR_NAMES[card.alt.color].toLowerCase()}.`
-      : `Con l'energia: ${CARD_NAMES[card.alt.value]}. ${says(card.alt.value)}`);
+      ? `With energy it also counts as ${COLOR_NAMES[card.alt.color].toLowerCase()}.`
+      : `With energy: ${CARD_NAMES[card.alt.value]}. ${says(card.alt.value)}`);
   }
   return lines.join(' ');
 }
@@ -68,9 +68,6 @@ export function fitPixels() {
   root.setProperty('--p', `${p}px`);
   [cardWidth, cardHeight] = [38 * p, 56 * p];
 }
-
-// Punti in cui i nomi lunghi possono andare a capo.
-const hyphen = (name) => name.replace(/^(Lancia|Acquaz)(?=\w)/, '$1\u00ad');
 
 const PANEL = '#2c3d43', WELL = '#1b282d', EDGE = '#8fa3a6';
 const FRAMES = {
@@ -148,7 +145,7 @@ export function showRules(edition, rules, onlyCards = false) {
   $('rules-extra').hidden = !extra.length;
   $('rules-extra').lastElementChild.replaceChildren(...howList(extra));
   $('rules-time').hidden = !rules?.time;
-  $('rules-time').replaceChildren(el('b', '', 'Il tempo. '), `Hai ${rules?.time} secondi per ogni mossa. Se scadono, peschi e il turno passa.`);
+  $('rules-time').replaceChildren(el('b', '', 'The timer. '), `You have ${rules?.time} seconds for each move. If time runs out, you draw and your turn ends.`);
   $('rules-base').hidden = edition === 'classic' || edition === 'allwild';
   const fools = e.fixed?.fools ? Object.entries(FOOLS).map(([id, f]) => ({ fool: id, label: f.name, text: f.text })) : [];
   $('rules-cards').replaceChildren(...[...sampleCards(edition), ...fools].flatMap((c) => {
@@ -167,7 +164,7 @@ function sampleCards(edition) {
   const all = [...e.deck(), ...(e.dark?.() ?? [])];
   return e.rules.map((v) => {
     const card = all.find((c) => c.value === v && !c.alt) ?? all.find((c) => c.alt?.value === v) ?? all.find((c) => c.mark === v) ?? all.find((c) => c.value === v);
-    const label = v === 'pass' ? 'Passa una carta' : (CARD_NAMES[v] ?? v);
+    const label = v === 'pass' ? 'Trade a Card' : (CARD_NAMES[v] ?? v);
     return { ...card, label, text: cardText(edition, v) };
   });
 }
@@ -185,17 +182,17 @@ export function playerList(list, { room, you }, { isHost, kick }) {
       if (teams) li.append(el('span', `tag ${i % 2 ? 'b' : 'a'}`, i % 2 ? 'B' : 'A'));
       li.append(avatarEl(p.avatar));
       const who = el('span', 'who', p.name + ' ');
-      const tag = p.id === you ? 'tu' : p.bot ? 'computer' : !p.on ? 'non collegato' : p.host ? 'ospita' : '';
+      const tag = p.id === you ? 'you' : p.bot ? 'bot' : !p.on ? 'offline' : p.host ? 'host' : '';
       if (tag) who.append(el('small', '', `(${tag})`));
       li.append(who);
       if (room.cup) {
         const gain = room.phase === 'end' && room.cup.last[p.id];
         if (gain) li.append(el('b', '', `+${gain}`));
-        li.append(el('small', '', `${cupPoints(room, p)} punti`));
-      } else if (p.wins) li.append(el('small', '', p.wins === 1 ? '1 vittoria' : `${p.wins} vittorie`));
+        li.append(el('small', '', `${cupPoints(room, p)} points`));
+      } else if (p.wins) li.append(el('small', '', p.wins === 1 ? '1 win' : `${p.wins} wins`));
       if (isHost && !p.host) {
-        const b = el('button', 'btn dark kick', 'Togli');
-        b.setAttribute('aria-label', `Togli ${p.name}`);
+        const b = el('button', 'btn dark kick', 'Remove');
+        b.setAttribute('aria-label', `Remove ${p.name}`);
         b.addEventListener('click', () => kick(p.id));
         li.append(b);
       }
@@ -230,7 +227,7 @@ export function renderRoom(state, ctx) {
   $('add-bot').disabled = room.players.length >= MAX_PLAYERS;
   $('start').disabled = !!room.problem;
   $('times').lastElementChild.replaceChildren(...TIMES.map((s) => {
-    const b = el('button', 'btn dark', s ? `${s}s` : 'Libero');
+    const b = el('button', 'btn dark', s ? `${s}s` : 'None');
     b.type = 'button';
     b.setAttribute('aria-pressed', room.opts.time === s);
     b.disabled = !ctx.isHost;
@@ -238,18 +235,18 @@ export function renderRoom(state, ctx) {
     return b;
   }));
   $('cups').lastElementChild.textContent = room.opts.games === 1
-    ? 'Partita singola: vince chi finisce le carte.'
-    : `${room.opts.games} partite di fila. Chi vince prende i punti delle carte rimaste in mano agli altri: numeri al loro valore, azioni 20, jolly 50.`;
+    ? 'Single game: the first to run out of cards wins.'
+    : `${room.opts.games} games in a row. The winner scores the cards left in the other hands: numbers at face value, action cards 20, wilds 50.`;
   $('cups').children[1].replaceChildren(...CUPS.map((n) => {
     const b = el('button', 'btn dark', n === 1 ? 'No' : String(n));
     b.type = 'button';
-    if (n > 1) b.setAttribute('aria-label', `${n} partite`);
+    if (n > 1) b.setAttribute('aria-label', `${n} games`);
     b.setAttribute('aria-pressed', room.opts.games === n);
     b.disabled = !ctx.isHost;
     b.addEventListener('click', () => ctx.setOptions({ games: n }));
     return b;
   }));
-  $('room-wait').textContent = room.problem ?? (ctx.isHost ? '' : 'Aspetta che chi ha creato la stanza inizi la partita.');
+  $('room-wait').textContent = room.problem ?? (ctx.isHost ? '' : 'Wait for the host to start the game.');
 }
 
 // Disegna le carte della versione nei momenti liberi, così all'inizio della partita sono già pronte.
@@ -294,7 +291,7 @@ function renderEditions(opts, ctx) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', id === opts.edition);
       b.disabled = !ctx.isHost && id !== opts.edition;
-      b.append(cardEl(e.cover), el('span', '', hyphen(e.name)));
+      b.append(cardEl(e.cover), el('span', '', e.name));
       b.addEventListener('click', () => ctx.setOptions({ edition: id }));
       return b;
     }),
@@ -304,7 +301,7 @@ function renderEditions(opts, ctx) {
   const e = EDITIONS[opts.edition];
   $('edition-name').replaceChildren(e.name + ' ', el('small', '', likeText(e)));
   $('edition-text').textContent = e.text;
-  $('to-edition').textContent = `Versione: ${e.name}`;
+  $('to-edition').textContent = `Version: ${e.name}`;
   $('edition-how').replaceChildren(...howList(e.how));
   $('edition-cards').replaceChildren(...sampleCards(opts.edition).map((c) => {
     const b = cardEl(c, 'button');
@@ -372,16 +369,16 @@ export function renderLook(changed) {
     b.style.backgroundImage = image(id);
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', profile[kind] === id);
-    b.setAttribute('aria-label', open ? name : `${name}, da sbloccare`);
+    b.setAttribute('aria-label', open ? name : `${name}, locked`);
     b.classList.toggle('locked', !open);
     b.addEventListener('click', () => {
       if (!open) {
         const goal = goalOf(kind, id)[1];
-        return tell(`${name}: ${goal.text.toLowerCase()} per sbloccarlo (${Math.min(goal.goal, goal.now(profile.stats))}/${goal.goal}).`);
+        return tell(`${name}: ${goal.text[0].toLowerCase()}${goal.text.slice(1)} to unlock it (${Math.min(goal.goal, goal.now(profile.stats))}/${goal.goal}).`);
       }
       setLook(kind, id);
       renderLook(changed);
-      tell(`${name}: scelto!`);
+      tell(`${name}: selected!`);
       box.children[Object.keys(all).indexOf(id)].focus();
       changed();
     });
@@ -389,17 +386,17 @@ export function renderLook(changed) {
   }));
   fill($('look-avatars'), 'avatar', AVATARS, avatarImage);
   fill($('look-backs'), 'back', BACKS, backImage);
-  tell('Quelli scuri si sbloccano con i traguardi. Toccali per sapere come.');
+  tell('The dark ones are unlocked with achievements. Tap them to see how.');
 }
 
 export function renderStats() {
   const s = profile.stats;
   const [top] = Object.entries(s.byCard).sort(([, a], [, b]) => b - a)[0] ?? [];
   const rows = [
-    ['Partite', s.games], ['Vittorie', s.games ? `${s.wins} (${Math.round((s.wins / s.games) * 100)}%)` : 0],
-    ['Vittorie di fila', s.streak], ['Serie migliore', s.best],
-    ['Carte giocate', s.cards], ['Carte pescate', s.drawn],
-    ['Carta più giocata', top === undefined ? '-' : (CARD_NAMES[top] ?? top)], ['Versione preferita', favourite() ?? '-'],
+    ['Games', s.games], ['Wins', s.games ? `${s.wins} (${Math.round((s.wins / s.games) * 100)}%)` : 0],
+    ['Win streak', s.streak], ['Best streak', s.best],
+    ['Cards played', s.cards], ['Cards drawn', s.drawn],
+    ['Most played card', top === undefined ? '-' : (CARD_NAMES[top] ?? top)], ['Favorite version', favourite() ?? '-'],
   ];
   $('stats-numbers').replaceChildren(...rows.map(([label, value]) => {
     const div = el('div');
@@ -418,7 +415,7 @@ export function renderStats() {
     bar.append(el('i'));
     bar.firstChild.style.width = `${(done ? 1 : now / g.goal) * 100}%`;
     words.append(bar);
-    li.append(prize, words, el('small', '', done ? 'Fatto!' : `${now}/${g.goal}`));
+    li.append(prize, words, el('small', '', done ? 'Done!' : `${now}/${g.goal}`));
     return li;
   }));
 }

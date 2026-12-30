@@ -38,14 +38,14 @@ const ctx = {
     const now = v?.hand.find((c) => c.id === card.id);
     if (!now?.ok) return false;
     const names = new Map(state.room.players.map((p) => [p.id, p.name]));
-    const name = (seat) => (seat === v.seat ? 'Tu' : names.get(v.players[seat].id));
+    const name = (seat) => (seat === v.seat ? 'You' : names.get(v.players[seat].id));
     const a = { type: 'play', id: card.id };
 
     a.flex = !now.plain;
     if (now.plain && now.flex) {
       a.flex = await choose({
-        title: 'Come la giochi?', text: explain(now, state.game.rules, state.game.edition),
-        options: [{ label: 'Normale', value: false, face: '#1f72c4' }, { label: 'Con energia', value: true, face: '#b9560f' }],
+        title: 'How do you play it?', text: explain(now, state.game.rules, state.game.edition),
+        options: [{ label: 'Normal', value: false, face: '#1f72c4' }, { label: 'With energy', value: true, face: '#b9560f' }],
       });
       if (a.flex === null) return false;
     }
@@ -53,9 +53,9 @@ const ctx = {
     else if (now.piles && (a.pile = await pickPile(now.piles)) === null) return false;
     for (const need of a.flex ? now.flexNeeds : now.needs) {
       a[need] = await choose(
-        need === 'color' ? { title: 'Scegli il colore', options: colorOptions(v.side) }
-        : need === 'target' ? { title: 'Su chi?', options: playerOptions(v, name) }
-        : { title: 'Chi incateni?', text: 'Scegli due giocatori.', count: 2, options: playerOptions(v, name, true) },
+        need === 'color' ? { title: 'Choose the color', options: colorOptions(v.side) }
+        : need === 'target' ? { title: 'Who gets it?', options: playerOptions(v, name) }
+        : { title: 'Who do you chain?', text: 'Choose two players.', count: 2, options: playerOptions(v, name, true) },
       );
       if (a[need] === null) return false;
     }
@@ -68,9 +68,9 @@ function render(next) {
   if (next.game?.seq !== state?.game?.seq) sentAt = -1;
   // Il tempo rimasto si conta da quando arriva il messaggio: gli orologi dei dispositivi non coincidono.
   if (next.clock) next.clock.end = performance.now() + next.clock.left;
-  if (next.late !== undefined && next.late === next.game?.seat) toast('Tempo scaduto!');
+  if (next.late !== undefined && next.late === next.game?.seat) toast('Time\'s up!');
   state = next;
-  const goals = follow(state).map((g) => `Traguardo: ${g.name}!`);
+  const goals = follow(state).map((g) => `Achievement: ${g.name}!`);
   // Alla fine della partita si leggono con la classifica, senza rovinare la sorpresa.
   if (state.room.phase !== 'end') {
     $('end-goals').textContent = '';
@@ -85,14 +85,14 @@ function render(next) {
 }
 
 const PROBLEMS = {
-  'peer-unavailable': 'Nessuna stanza con questo codice. Controllalo e riprova.',
-  'browser-incompatible': 'Questo browser non supporta WebRTC. Prova con Chrome, Firefox o Safari aggiornati.',
-  timeout: 'Collegamento non riuscito. Controllate di essere sulla stessa rete Wi-Fi e riprovate.',
-  lost: 'La stanza non risponde più. Chi l\'ha creata potrebbe aver chiuso la pagina.',
-  closed: 'Chi ha creato la stanza l\'ha chiusa.',
-  kicked: 'Sei fuori dalla stanza.',
-  full: 'La stanza è piena: il massimo è 10 giocatori.',
-  replaced: 'Stai giocando da un\'altra scheda.',
+  'peer-unavailable': 'No room with this code. Check it and try again.',
+  'browser-incompatible': 'This browser doesn\'t support WebRTC. Try an up-to-date Chrome, Firefox or Safari.',
+  timeout: 'Couldn\'t connect. Check that you are all on the same Wi-Fi network and try again.',
+  lost: 'The room stopped responding. Whoever created it may have closed the page.',
+  closed: 'The room was closed by whoever created it.',
+  kicked: 'You\'re out of the room.',
+  full: 'The room is full: 10 players at most.',
+  replaced: 'You\'re playing in another tab.',
 };
 
 function goHome(problem) {
@@ -103,7 +103,7 @@ function goHome(problem) {
   resetGame();
   show('home');
   history.replaceState(null, '', location.pathname);
-  if (problem) toast(PROBLEMS[problem] ?? 'Server di collegamento non raggiungibile. Controlla la connessione a Internet e riprova.');
+  if (problem) toast(PROBLEMS[problem] ?? 'Can\'t reach the connection server. Check your Internet connection and try again.');
 }
 
 // ---------- Ospitare ----------
@@ -114,7 +114,7 @@ async function host(saved, taken = false) {
   let net;
   const mine = { isHost: true, act: () => {}, leave: () => { cancelled = true; } };
   session = mine;
-  busy(taken ? 'Ora la stanza passa a te…' : saved ? 'Riapro la stanza…' : 'Creo la stanza…');
+  busy(taken ? 'You are taking over the room…' : saved ? 'Reopening the room…' : 'Creating the room…');
   let room;
   try {
     net = await openRoom({
@@ -209,7 +209,7 @@ function join(code, backup = null) {
     onMessage(msg) {
       if (session !== mine) return;
       if (msg.t === 'state') {
-        if (moving) toast('La partita continua con un nuovo arbitro.');
+        if (moving) toast('The game goes on with a new host.');
         moving = false;
         if (!msg.room.heirs?.includes(msg.you)) backup = null;
         busy(null);
@@ -232,8 +232,8 @@ function join(code, backup = null) {
     onStatus(s) {
       if (session !== mine) return;
       if (s.failed) end(s.failed);
-      else if (s === 'connecting') busy(`Entro nella stanza ${code}…`);
-      else if (s === 'retrying') busy(moving ? 'Chi ospitava è uscito: passo la stanza a un altro…' : 'Collegamento perso, riprovo…');
+      else if (s === 'connecting') busy(`Joining room ${code}…`);
+      else if (s === 'retrying') busy(moving ? 'The host left: passing the room to someone else…' : 'Connection lost, trying again…');
     },
   });
   mine.act = (a) => link.send({ t: 'act', a });
@@ -260,8 +260,8 @@ function askLeave() {
   const playing = state?.room.phase === 'game' && state.game?.seat >= 0;
   if (!playing && !(session?.isHost && others)) return leave();
   $('quit-text').textContent = session.isHost
-    ? (others ? `Gli altri continuano senza di te: la stanza passa a ${state.room.players.find((p) => p.id === state.room.heirs?.[0])?.name ?? 'un altro'}.` : 'La partita in corso andrà persa.')
-    : 'La partita continua senza di te: al tuo posto gioca il computer.';
+    ? (others ? `The others will play on without you: the room passes to ${state.room.players.find((p) => p.id === state.room.heirs?.[0])?.name ?? 'someone else'}.` : 'The current game will be lost.')
+    : 'The game goes on without you: the computer plays in your place.';
   if ($('menu').open) $('menu').close();
   openDialog('quit');
 }
@@ -286,7 +286,7 @@ function readName() {
   const name = cleanName($('name').value);
   if (!name) {
     $('name').focus();
-    toast('Scrivi prima il tuo nome.');
+    toast('Enter your name first.');
     return false;
   }
   $('name').value = name;
@@ -298,7 +298,7 @@ function tryJoin() {
   const code = cleanCode($('code').value);
   if (code.length !== CODE_LENGTH) {
     $('code').focus();
-    return toast('Il codice ha 4 lettere.');
+    return toast('The code has 4 letters.');
   }
   if (readName()) join(code);
 }
@@ -331,7 +331,7 @@ on('share', async () => {
   const url = inviteUrl(state.room.code);
   try {
     await navigator.clipboard.writeText(url);
-    toast('Link copiato.');
+    toast('Link copied.');
   } catch {
     toast(url);
   }
@@ -364,15 +364,15 @@ on('blind', () => {
 });
 
 const labels = () => {
-  $('blind').textContent = `Simboli per daltonici: ${blind ? 'sì' : 'no'}`;
-  $('full').textContent = `Schermo intero: ${document.fullscreenElement ? 'sì' : 'no'}`;
-  $('hear').textContent = `Reazioni degli altri: ${hearing ? 'sì' : 'no'}`;
+  $('blind').textContent = `Color blind symbols: ${blind ? 'on' : 'off'}`;
+  $('full').textContent = `Full screen: ${document.fullscreenElement ? 'on' : 'off'}`;
+  $('hear').textContent = `Other players' reactions: ${hearing ? 'on' : 'off'}`;
   for (const b of document.querySelectorAll('[data-toggle]')) {
     const what = b.dataset.toggle;
-    b.textContent = `${what === 'fx' ? 'Suoni' : 'Musica'}: ${isOn(what) ? 'sì' : 'no'}`;
+    b.textContent = `${what === 'fx' ? 'Sounds' : 'Music'}: ${isOn(what) ? 'on' : 'off'}`;
   }
-  $('motion').textContent = `Sfondo in movimento: ${isLite() ? 'no' : 'sì'}`;
-  $('crt').textContent = `Effetto schermo: ${document.body.classList.contains('crt') ? 'sì' : 'no'}`;
+  $('motion').textContent = `Moving background: ${isLite() ? 'off' : 'on'}`;
+  $('crt').textContent = `Old screen effect: ${document.body.classList.contains('crt') ? 'on' : 'off'}`;
 };
 document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
   toggle(b.dataset.toggle);
@@ -424,7 +424,7 @@ on('install', async () => {
   await ask.prompt();
 });
 $('full').hidden = !document.fullscreenEnabled;
-on('full', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('Qui lo schermo intero non è disponibile.')));
+on('full', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('Full screen isn\'t available here.')));
 document.addEventListener('fullscreenchange', () => labels());
 const lookChanged = () => session?.look?.(look());
 on('to-edition', () => document.querySelector('.choose').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }));

@@ -7,7 +7,7 @@ import { draggable, dragging, targetOf } from './drag.js';
 import { $, attachTip, avatarEl, bubble, cancelChoice, cardEl, cardHeight, cardName, cardWidth, choose, closeDialog, cupPoints, el, explain, foolEl, hideTip, likeText, openDialog, playerList, prepare, refreshTip, renderPodium, show, showTip } from './ui.js';
 
 const COLOR_ORDER = 'rygboptvw';
-const cards = (n) => (n === 1 ? '1 carta' : `${n} carte`);
+const cards = (n) => (n === 1 ? '1 card' : `${n} cards`);
 const RED = '#ff7a66', GOLD = '#fccb52', BLUE = '#8fd0ff';
 
 let shown = null; // ultimo stato disegnato
@@ -94,56 +94,56 @@ async function run() {
 
 const nameOf = ({ room, game }) => {
   const byId = new Map(room.players.map((p) => [p.id, p.name]));
-  return (seat) => (seat === game.seat ? 'Tu' : (byId.get(game.players[seat]?.id) ?? '?'));
+  return (seat) => (seat === game.seat ? 'You' : (byId.get(game.players[seat]?.id) ?? '?'));
 };
 
 // ---------- Racconto ----------
 
 function describe(e, name) {
   const n = name(e.seat ?? e.a ?? e.by);
-  const you = n === 'Tu';
-  const to = (seat) => (name(seat) === 'Tu' ? 'te' : name(seat));
+  const you = n === 'You';
+  const to = (seat) => (name(seat) === 'You' ? 'you' : name(seat));
   const say = (mine, other) => (you ? mine : `${n} ${other}`);
   switch (e.type) {
     case 'play': {
       const wildColor = e.card.color === 'w' && COLOR_NAMES[e.color] ? `, ${COLOR_NAMES[e.color].toLowerCase()}` : '';
-      const label = e.flex ? (CARD_NAMES[e.card.alt.value] ?? cardName(e.card)) + ' con energia' : cardName(e.card);
-      return `${say('Giochi', 'gioca')} ${label}${wildColor}${e.target !== undefined ? ` su ${to(e.target)}` : ''}`;
+      const label = e.flex ? (CARD_NAMES[e.card.alt.value] ?? cardName(e.card)) + ' with energy' : cardName(e.card);
+      return `${say('You play', 'plays')} ${label}${wildColor}${e.target !== undefined ? ` on ${to(e.target)}` : ''}`;
     }
-    case 'jump': return say('Entri fuori turno!', 'entra fuori turno!');
-    case 'draw': return e.n ? `${say('Peschi', 'pesca')} ${cards(e.n)}${e.linked ? ' per la catena' : ''}` : '';
-    case 'launch': return e.n ? `Il lanciacarte colpisce: ${cards(e.n)}!` : `${say('Premi', 'preme')}: niente!`;
-    case 'pass': return say('Passi', 'passa');
-    case 'skip': return say('Salti il turno', 'salta il turno');
-    case 'skipall': return 'Saltano tutti';
-    case 'rev': return 'Si cambia verso';
-    case 'call': return say('Hai chiamato ULTIMA!', 'chiama ULTIMA!');
-    case 'catch': return you ? 'Ti hanno beccato!' : `${n} si è fatto beccare`;
-    case 'out': return say('Sei fuori: troppe carte!', 'è fuori: troppe carte!');
-    case 'dump': return e.n ? `${say('Scarti', 'scarta')} ${e.n === 1 ? 'un\'altra carta' : `altre ${cards(e.n)}`}` : '';
-    case 'swap': return `Scambio di mani: ${n} e ${name(e.b)}`;
-    case 'rotate': return 'Tutte le mani girano';
-    case 'flip': return e.side ? 'Si passa al lato scuro!' : 'Si torna al lato chiaro';
-    case 'chose': return `${say('Scegli', 'sceglie')} ${COLOR_NAMES[e.color].toLowerCase()}`;
-    case 'spin': return `Ruota: ${WHEEL_TEXT[WHEEL[e.slot]].toLowerCase()}`;
-    case 'allflip': return 'Energia capovolta per tutti';
-    case 'recharge': return 'Energia riaccesa a tutti';
-    case 'pointed': return 'Dita puntate!';
-    case 'pileup': return e.card ? `Nasce un mucchio ${COLOR_NAMES[e.card.color].toLowerCase()}` : '';
-    case 'takepile': return `${say('Prendi', 'prende')} il mucchio: ${cards(e.n)}`;
-    case 'link': return `Incatenati: ${name(e.pair[0])} e ${name(e.pair[1])}`;
-    case 'team': return e.can ? `Tocca al compagno: ${name(e.to)}` : `${name(e.to)} non può giocare`;
-    case 'teamout': return say('Hai finito le carte!', 'ha finito le carte!');
-    case 'share': return `${say('Passi', 'passa')} ${cards(e.n)} al compagno`;
-    case 'passcard': return `${n} e ${name(e.b)} si passano una carta`;
-    case 'overload': return `La pila esplode: ${cards(e.n)}!`;
-    case 'cool': return 'Pila raffreddata';
-    case 'dared': return say('Accetti la prova', 'accetta la prova');
-    case 'judged': return e.ok ? say('Prova superata!', 'supera la prova!') : say('Prova fallita', 'fallisce la prova');
-    case 'fool': return `${you ? 'Il tuo matto' : `Il matto di ${n}`}: ${FOOLS[e.fool].name}`;
-    case 'fools': return 'Ognuno ha il suo matto';
-    case 'gave': return `${say('Rifili', 'rifila')} una carta a ${to(e.to)}`;
-    case 'shuffle': return 'Si rimescola il mazzo';
+    case 'jump': return say('You jump in out of turn!', 'jumps in out of turn!');
+    case 'draw': return e.n ? `${say('You draw', 'draws')} ${cards(e.n)}${e.linked ? ' because of the chain' : ''}` : '';
+    case 'launch': return e.n ? `The cannon fires: ${cards(e.n)}!` : `${say('You press', 'presses')}: nothing!`;
+    case 'pass': return say('You pass', 'passes');
+    case 'skip': return say('You are skipped', 'is skipped');
+    case 'skipall': return 'Everyone is skipped';
+    case 'rev': return 'Play changes direction';
+    case 'call': return say('You called LAST CARD!', 'calls LAST CARD!');
+    case 'catch': return you ? 'You got caught!' : `${n} got caught`;
+    case 'out': return say('You are out: too many cards!', 'is out: too many cards!');
+    case 'dump': return e.n ? `${say('You discard', 'discards')} ${e.n === 1 ? 'another card' : `${e.n} more cards`}` : '';
+    case 'swap': return `Hands swapped: ${n} and ${name(e.b)}`;
+    case 'rotate': return 'All hands move around';
+    case 'flip': return e.side ? 'Over to the dark side!' : 'Back to the light side';
+    case 'chose': return `${say('You choose', 'chooses')} ${COLOR_NAMES[e.color].toLowerCase()}`;
+    case 'spin': return `Wheel: ${WHEEL_TEXT[WHEEL[e.slot]].toLowerCase()}`;
+    case 'allflip': return 'Everyone\'s energy switches';
+    case 'recharge': return 'Energy back on for everyone';
+    case 'pointed': return 'Fingers pointed!';
+    case 'pileup': return e.card ? `A ${COLOR_NAMES[e.card.color].toLowerCase()} pile-up starts` : '';
+    case 'takepile': return `${say('You take', 'takes')} the pile-up: ${cards(e.n)}`;
+    case 'link': return `Chained: ${name(e.pair[0])} and ${name(e.pair[1])}`;
+    case 'team': return e.can ? `Partner's turn: ${name(e.to)}` : `${name(e.to)} can't play`;
+    case 'teamout': return say('You ran out of cards!', 'ran out of cards!');
+    case 'share': return `${say('You give', 'gives')} ${cards(e.n)} to ${you ? 'your' : 'their'} partner`;
+    case 'passcard': return `${n} and ${name(e.b)} trade a card`;
+    case 'overload': return `The pile blows up: ${cards(e.n)}!`;
+    case 'cool': return 'The pile cools down';
+    case 'dared': return say('You accept the dare', 'accepts the dare');
+    case 'judged': return e.ok ? say('You did the dare!', 'did the dare!') : say('You failed the dare', 'failed the dare');
+    case 'fool': return `${you ? 'Your fool' : `${n}'s fool`}: ${FOOLS[e.fool].name}`;
+    case 'fools': return 'Everyone has a fool';
+    case 'gave': return `${say('You slip', 'slips')} a card to ${to(e.to)}`;
+    case 'shuffle': return 'The deck is reshuffled';
     default: return '';
   }
 }
@@ -226,7 +226,7 @@ function toss(card, from, to, { vx = 0, vy = 0, angle = 0 } = {}) {
 // La carta si schiaccia toccando il tavolo.
 const land = (e) => animate(e, [{ scale: '1.1 .9' }, { scale: '.96 1.05' }, { scale: '1 1' }], { duration: 170 });
 
-const LABELS = { skipall: 'Salta tutti!', rev: 'Cambio giro!', swap: 'Scambio!', rotate: 'Si gira!', flip: 'Gira!', dump: 'Scarta tutto!', recharge: 'Energia!', cool: 'Fresca!' };
+const LABELS = { skipall: 'Skip all!', rev: 'Reverse!', swap: 'Swap!', rotate: 'Pass it on!', flip: 'Flip!', dump: 'Discard all!', recharge: 'Energy!', cool: 'Cool!' };
 
 // Mostra in sequenza gli eventi dell'ultima mossa, partendo dallo stato ancora disegnato.
 async function play({ game: v }, name) {
@@ -236,7 +236,7 @@ async function play({ game: v }, name) {
     const at = e.seat !== undefined ? seatRect(e.seat) : rectOf($('table'));
     switch (e.type) {
       case 'jump':
-        popup('Fuori turno!', at, GOLD);
+        popup('Jump in!', at, GOLD);
         sound('power');
         break;
       case 'play': {
@@ -283,7 +283,7 @@ async function play({ game: v }, name) {
         await wait(e.n ? 300 : 480);
         break;
       case 'skip':
-        popup('Salta!', at, RED);
+        popup('Skip!', at, RED);
         shake(seatEl(e.seat));
         await wait(150);
         break;
@@ -299,19 +299,19 @@ async function play({ game: v }, name) {
         await fly(backOf(e.seat), at, seatRect(e.to), { ms: 380 });
         break;
       case 'call':
-        popup('ULTIMA!', at, GOLD);
+        popup('LAST!', at, GOLD);
         burst(at, null, 26);
         sound('call');
         await wait(300);
         break;
       case 'catch':
-        popup('Beccato!', at, RED);
+        popup('Caught!', at, RED);
         sound('bad');
         await wait(500);
         break;
       case 'out':
       case 'teamout':
-        popup(e.type === 'out' ? 'Eliminato!' : 'Finite!', at, e.type === 'out' ? RED : GOLD);
+        popup(e.type === 'out' ? 'Knocked out!' : 'All gone!', at, e.type === 'out' ? RED : GOLD);
         burst(at, null, 50, 3);
         sound(e.type === 'out' ? 'boom' : 'call');
         await wait(600);
@@ -370,11 +370,11 @@ async function play({ game: v }, name) {
         await wait(300);
         break;
       case 'link':
-        for (const s of e.pair) popup('Incatenati!', seatRect(s), GOLD);
+        for (const s of e.pair) popup('Chained!', seatRect(s), GOLD);
         await wait(300);
         break;
       case 'judged':
-        popup(e.ok ? 'Superata!' : 'Fallita!', at, e.ok ? GOLD : RED);
+        popup(e.ok ? 'Done!' : 'Failed!', at, e.ok ? GOLD : RED);
         sound(e.ok ? 'call' : 'bad');
         await wait(400);
         break;
@@ -403,7 +403,7 @@ async function spinWheel(slot, who) {
   const box = $('wheel');
   const [canvas, text] = box.children;
   drawWheel(canvas, WHEEL, 0);
-  text.textContent = who === 'Tu' ? 'Giri la ruota…' : `${who} gira la ruota…`;
+  text.textContent = who === 'You' ? 'You spin the wheel…' : `${who} spins the wheel…`;
   box.hidden = false;
   const step = 360 / WHEEL.length;
   const end = 360 * 4 - slot * step;
@@ -442,7 +442,7 @@ function setPile(pile, card) {
   e.classList.add('top');
   e.dataset.id = card.id;
   pile.insertBefore(e, pile.querySelector('.heat'));
-  pile.setAttribute('aria-label', `Sul tavolo: ${cardName(card)}`);
+  pile.setAttribute('aria-label', `On the table: ${cardName(card)}`);
 }
 
 function draw(state, ctx, fresh, name) {
@@ -466,7 +466,7 @@ function draw(state, ctx, fresh, name) {
   }
   $('stat-pending').hidden = !v.pending;
   $('stat-pending').classList.toggle('hot', !!v.pending);
-  $('stat-pending').lastElementChild.textContent = v.rules.launcher ? `${v.pending} colpi` : `+${v.pending}`;
+  $('stat-pending').lastElementChild.textContent = v.rules.launcher ? `${v.pending} hits` : `+${v.pending}`;
   $('stat-deck').lastElementChild.textContent = v.deck;
   mood(plain ? (v.side ? 'v' : 'w') : color);
 
@@ -484,9 +484,9 @@ function draw(state, ctx, fresh, name) {
   const turn = $('turn');
   const asked = !!v.ask?.waiting.includes(v.seat);
   turn.classList.toggle('mine', mine || asked);
-  const label = v.winners ? '' : v.seat < 0 ? 'Entri alla prossima partita' : v.players[v.seat].out && !v.rules.teams ? 'Sei fuori: guarda come va a finire'
-    : asked ? 'Scegli!' : v.ask ? `${v.ask.waiting.length === 1 ? name(v.ask.waiting[0]) : 'Gli altri'} ${v.ask.waiting.length === 1 ? 'sta' : 'stanno'} scegliendo…`
-    : mine ? (v.canPass && !v.canDraw && v.drawn === null ? 'Puoi giocarne un\'altra!' : 'Tocca a te!') : `Tocca a ${name(v.turn)}`;
+  const label = v.winners ? '' : v.seat < 0 ? 'You join in the next game' : v.players[v.seat].out && !v.rules.teams ? 'You\'re out: watch how it ends'
+    : asked ? 'Choose!' : v.ask ? `${v.ask.waiting.length === 1 ? `${name(v.ask.waiting[0])} is` : 'The others are'} choosing…`
+    : mine ? (v.canPass && !v.canDraw && v.drawn === null ? 'You can play another one!' : 'Your turn!') : `${name(v.turn)}'s turn`;
   const words = $('turn-text');
   if (words.textContent !== label) {
     words.textContent = label;
@@ -498,21 +498,21 @@ function draw(state, ctx, fresh, name) {
   const drawBtn = $('draw');
   const skipSecond = asked && v.ask.kind === 'second';
   drawBtn.hidden = !(v.canDraw || v.canPass || skipSecond);
-  drawBtn.textContent = skipSecond ? 'Basta così' : v.canPass ? 'Passa' : v.mini ? 'Prendi il mucchio' : v.rules.launcher ? (v.pending ? `Premi ${v.pending} volte` : 'Premi il lanciacarte') : v.pending ? `Pesca ${v.pending}` : 'Pesca';
+  drawBtn.textContent = skipSecond ? 'That\'s all' : v.canPass ? 'Pass' : v.mini ? 'Take the pile' : v.rules.launcher ? (v.pending ? `Press ${v.pending} times` : 'Press the cannon') : v.pending ? `Draw ${v.pending}` : 'Draw';
   $('call').hidden = !v.canCall;
   const me = $('me');
   me.replaceChildren();
   if (v.players[v.seat]?.power !== undefined) {
     const i = el('i', v.players[v.seat].power ? '' : 'no');
     i.style.backgroundImage = markImage('power');
-    me.append(i, el('span', '', v.players[v.seat].power ? 'Energia accesa' : 'Energia spenta'));
+    me.append(i, el('span', '', v.players[v.seat].power ? 'Energy on' : 'Energy off'));
   }
 
   const { fool } = v.players[v.seat] ?? {};
   if (fool) {
     const b = foolEl(fool, { tag: 'button' });
     b.type = 'button';
-    b.setAttribute('aria-label', `Il tuo matto: ${FOOLS[fool].name}`);
+    b.setAttribute('aria-label', `Your fool: ${FOOLS[fool].name}`);
     attachTip(b, () => foolTip(fool));
     me.append(b, el('span', 'fool-name', FOOLS[fool].name));
   }
@@ -537,11 +537,11 @@ function draw(state, ctx, fresh, name) {
     const best = cup?.over ? Math.max(...room.players.map((p) => cupPoints(room, p))) : 0;
     const champions = cup?.over ? room.players.filter((p) => cupPoints(room, p) === best) : [];
     renderPodium(state);
-    $('end-cup').textContent = !cup ? '' : cup.over ? 'Classifica finale del torneo' : `Torneo: partita ${cup.played} di ${cup.of}`;
-    $('again').textContent = !cup ? 'Altra partita' : cup.over ? 'Nuovo torneo' : 'Prossima partita';
-    $('to-lobby').textContent = cup && !cup.over ? 'Interrompi il torneo' : 'Cambia versione';
+    $('end-cup').textContent = !cup ? '' : cup.over ? 'Final tournament standings' : `Tournament: game ${cup.played} of ${cup.of}`;
+    $('again').textContent = !cup ? 'Play again' : cup.over ? 'New tournament' : 'Next game';
+    $('to-lobby').textContent = cup && !cup.over ? 'Stop the tournament' : 'Change version';
     $('end').classList.toggle('final', !!cup?.over);
-    $('end-title').textContent = champions.length ? (champions.some((p) => p.id === state.you) ? 'Il torneo è tuo!' : `Torneo a ${champions.map((p) => p.name).join(' e ')}`) : won ? 'Hai vinto!' : v.winners.length > 1 ? `Vincono ${v.winners.map(name).join(' e ')}` : `Vince ${name(v.winners[0])}`;
+    $('end-title').textContent = champions.length ? (champions.some((p) => p.id === state.you) ? 'You won the tournament!' : `${champions.map((p) => p.name).join(' and ')} won the tournament`) : won ? 'You win!' : v.winners.length > 1 ? `${v.winners.map(name).join(' and ')} win!` : `${name(v.winners[0])} wins`;
     playerList($('end-players'), { ...state, room: { ...room, players: [...room.players].sort((a, b) => (cup ? cupPoints(room, b) - cupPoints(room, a) : b.wins - a.wins)) } }, { isHost: false });
     $('end-host').hidden = !ctx.isHost;
     $('end-wait').hidden = ctx.isHost;
@@ -556,7 +556,7 @@ function draw(state, ctx, fresh, name) {
     flipIn = false;
     animate($('game'), [{ transform: 'perspective(900px) rotateY(-90deg)' }, { transform: 'perspective(900px) rotateY(0)' }], { duration: 300, easing: 'ease-out' });
   }
-  if (fresh && room.cup && v.seq < 2 && !v.winners) popup(`Partita ${room.cup.played + 1} di ${room.cup.of}`, rectOf($('table')), GOLD);
+  if (fresh && room.cup && v.seq < 2 && !v.winners) popup(`Game ${room.cup.played + 1} of ${room.cup.of}`, rectOf($('table')), GOLD);
   shown = v;
 }
 
@@ -621,7 +621,7 @@ function drawPiles(v) {
   });
   const mini = $('mini');
   mini.hidden = !v.mini;
-  if (v.mini) mini.replaceChildren(cardEl(v.mini.top), el('span', '', `Mucchio: ${v.mini.n}`));
+  if (v.mini) mini.replaceChildren(cardEl(v.mini.top), el('span', '', `Pile-Up: ${v.mini.n}`));
 }
 
 // ---------- Il cerchio ----------
@@ -851,10 +851,10 @@ function drawOpponents({ room, game: v }, name, ctx) {
       const top = el('span', 'top');
       top.append(avatarEl(byId.get(g.id)?.avatar), fan);
       li.append(top, label);
-      const badge = g.out && !v.rules.teams ? 'Fuori' : g.called && g.count === 1 ? 'ULTIMA!' : g.linked ? 'Incatenato' : '';
+      const badge = g.out && !v.rules.teams ? 'Out' : g.called && g.count === 1 ? 'LAST!' : g.linked ? 'Chained' : '';
       if (badge) li.append(el('span', 'badge', badge));
       if (g.exposed && v.seat >= 0 && !v.winners && !v.players[v.seat].out) {
-        const b = el('button', 'btn red', 'Beccato!');
+        const b = el('button', 'btn red', 'Caught!');
         b.type = 'button';
         // pointerdown: conta chi tocca per primo.
         b.addEventListener('pointerdown', () => ctx.act({ type: 'catch', seat }));
@@ -956,7 +956,7 @@ function drop(b, d) {
   }
   if (!usable(b)) {
     sound('dud');
-    popup('Non si può!', rectOf(b), RED);
+    popup('Can\'t play!', rectOf(b), RED);
     return letGo(b);
   }
   // Resta dove è stata lasciata finché la mossa non è confermata, poi parte con lo slancio.
@@ -1073,13 +1073,13 @@ export function playerOptions(v, name, self = false) {
 }
 
 const ASK_TITLES = {
-  roulette: ['Roulette!', 'Scegli un colore: pescherai finché non lo trovi.'],
-  flipcolor: ['Scegli il colore', 'La nuova carta sul tavolo è un jolly.'],
-  'spin-choose': ['Scegli un colore', 'Pescherai finché non lo trovi.'],
-  'spin-discard': ['Scarta un colore', 'Butti via tutte le carte del colore scelto.'],
-  'spin-swap': ['Scambio di mani', 'Con chi scambi le carte?'],
-  point: ['Punta il dito!', 'Chi riceve più dita pesca più carte.'],
-  gift: ['Regalo!', 'La pila è esplosa: a chi dai le carte?'],
+  roulette: ['Roulette!', 'Choose a color: you\'ll draw until you find it.'],
+  flipcolor: ['Choose the color', 'The new card on the table is a wild.'],
+  'spin-choose': ['Choose a color', 'You\'ll draw until you find it.'],
+  'spin-discard': ['Discard a color', 'You throw away all your cards of the chosen color.'],
+  'spin-swap': ['Swap hands', 'Who do you swap with?'],
+  point: ['Point your finger!', 'The more fingers, the more cards.'],
+  gift: ['Gift!', 'The pile blew up: who gets the cards?'],
 };
 
 async function ask(v, ctx, name) {
@@ -1093,15 +1093,15 @@ async function ask(v, ctx, name) {
   askShown = key;
   let value;
   if (q.kind === 'card' || q.kind === 'second') {
-    $('turn-text').textContent = q.kind === 'card' ? 'Scegli una carta per il compagno' : 'Aggiungi una carta dello stesso colore?';
+    $('turn-text').textContent = q.kind === 'card' ? 'Choose a card for your partner' : 'Add a card of the same color?';
     return;
   }
   if (q.kind === 'fool') {
     const draft = q.type === 'draft';
     value = await choose({
-      title: draft ? 'Scegli il tuo matto' : 'Cambi matto?',
+      title: draft ? 'Choose your fool' : 'Change your fool?',
       cancel: false,
-      options: q.offers.map((id) => ({ label: FOOLS[id].name + (id === v.players[v.seat].fool ? ' (è il tuo)' : ''), text: FOOLS[id].text, value: id, fool: id })),
+      options: q.offers.map((id) => ({ label: FOOLS[id].name + (id === v.players[v.seat].fool ? ' (yours)' : ''), text: FOOLS[id].text, value: id, fool: id })),
     });
   } else if (q.kind === 'color' || q.kind === 'target') {
     const [title, text] = ASK_TITLES[q.type];
@@ -1109,8 +1109,8 @@ async function ask(v, ctx, name) {
   } else {
     const dare = (DARES[v.rules.dares] ?? DARES.family).list[q.dare];
     value = await choose(q.type === 'dare'
-      ? { title: 'Obbligo o pesca?', text: dare, cancel: false, options: [{ label: 'Accetto!', value: true, face: '#cf3b37' }, { label: 'Pesco 2', value: false, face: '#1f72c4' }] }
-      : { title: `${name(q.victim)} ce l'ha fatta?`, text: dare, cancel: false, options: [{ label: 'Superata', value: true, face: '#2c7d52' }, { label: 'Fallita', value: false, face: '#cf3b37' }] });
+      ? { title: 'Dare or draw?', text: dare, cancel: false, options: [{ label: 'I\'ll do it!', value: true, face: '#cf3b37' }, { label: 'Draw 2', value: false, face: '#1f72c4' }] }
+      : { title: `Did ${name(q.victim)} do it?`, text: dare, cancel: false, options: [{ label: 'Done', value: true, face: '#2c7d52' }, { label: 'Failed', value: false, face: '#cf3b37' }] });
   }
   if (value !== null) ctx.answer(value);
 }
@@ -1119,7 +1119,7 @@ async function ask(v, ctx, name) {
 export function pickPile(piles) {
   if (piles.length === 1) return Promise.resolve(piles[0]);
   pilePick?.(null);
-  $('turn-text').textContent = 'Su quale pila?';
+  $('turn-text').textContent = 'Which pile?';
   const all = [...$('piles').children];
   all.forEach((p, i) => p.classList.toggle('pick', piles.includes(i)));
   return new Promise((resolve) => {
