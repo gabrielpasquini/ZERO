@@ -154,6 +154,7 @@ export class Room {
   // Chi può prendere il posto dell'arbitro: i primi due ospiti collegati, che ne tengono una copia.
   // Chi è entrato con il QR no: senza server gli altri non lo ritroverebbero.
   get heirs() {
+    if (this.offline) return []; // senza un server certo, due dispositivi potrebbero ospitare insieme
     return this.players.filter((p) => !p.bot && !p.host && this.conns.has(p.id) && !this.conns.get(p.id).local).slice(0, 2);
   }
 

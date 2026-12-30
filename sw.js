@@ -1,8 +1,8 @@
 // Tiene una copia completa del gioco sul dispositivo: si apre subito e anche senza Internet.
 // La copia contiene sempre file della stessa versione. Le tre righe qui sotto le scrive tools/version.js.
-const VERSION = 'c772bae1';
-const INDEX = 'd9e240606b96f08139853e78e1a3172a20f48811000903edc4f9a996b2e60d94';
-const FILES = ["js/config.js?v=e6e8bb17","js/drag.js?v=e6e8bb17","js/editions.js?v=e6e8bb17","js/engine.js?v=e6e8bb17","js/fx.js?v=e6e8bb17","js/local.js?v=e6e8bb17","js/looks.js?v=e6e8bb17","js/main.js?v=e6e8bb17","js/net.js?v=e6e8bb17","js/profile.js?v=e6e8bb17","js/room.js?v=e6e8bb17","js/scan.js?v=e6e8bb17","js/sound.js?v=e6e8bb17","js/sprites.js?v=e6e8bb17","js/table.js?v=e6e8bb17","js/ui.js?v=e6e8bb17","css/style.css?v=e6e8bb17","vendor/jsqr.min.js?v=e6e8bb17","vendor/peerjs.min.js?v=e6e8bb17","vendor/qrcode.mjs?v=e6e8bb17","fonts/jersey-10-latin-400-normal.woff2","icons/icon-180.png","icons/icon-192.png","icons/icon-32.png","icons/icon-512.png","manifest.webmanifest"];
+const VERSION = '1aa12e76';
+const INDEX = 'c57e0602aae184d7b76d5bd5c59e72f3428c8e8778a000cc2ffdbd36b7af9dfe';
+const FILES = ["js/config.js?v=36fad50d","js/drag.js?v=36fad50d","js/editions.js?v=36fad50d","js/engine.js?v=36fad50d","js/fx.js?v=36fad50d","js/local.js?v=36fad50d","js/looks.js?v=36fad50d","js/main.js?v=36fad50d","js/net.js?v=36fad50d","js/profile.js?v=36fad50d","js/room.js?v=36fad50d","js/scan.js?v=36fad50d","js/sound.js?v=36fad50d","js/sprites.js?v=36fad50d","js/table.js?v=36fad50d","js/ui.js?v=36fad50d","css/style.css?v=36fad50d","vendor/jsqr.min.js?v=36fad50d","vendor/peerjs.min.js?v=36fad50d","vendor/qrcode.mjs?v=36fad50d","fonts/jersey-10-latin-400-normal.woff2","icons/icon-180.png","icons/icon-192.png","icons/icon-32.png","icons/icon-512.png","manifest.webmanifest"];
 
 const CACHE = 'zero-' + VERSION;
 

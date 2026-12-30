@@ -14,7 +14,7 @@ You can also play alone against the computer.
 
 ### Without Internet
 
-Open ZERO once with Internet on every device: from then on it also opens offline. Connect everyone to the same Wi-Fi or to one phone's hotspot (no Internet needed), then tap **Play without Internet**. The host creates an offline room and adds friends one at a time: the friend scans the host's QR code, then the host scans the one that appears on the friend's phone. Whoever drops out can scan again and get their seat back. In an offline room the game can't pass to another player, so the host has to stay.
+Open ZERO once with Internet on every device: from then on it also opens offline. Connect everyone to the same Wi-Fi or to one phone's hotspot (no Internet needed), then tap **Play without Internet**. The host creates an offline room and adds friends one at a time: the friend scans the host's QR code, then the host scans the one that appears on the friend's phone. If either phone still gets a little Internet, one scan is enough and lost connections come back by themselves. With no Internet at all, whoever drops out scans again and gets their seat back. In an offline room the game can't pass to another player, so the host has to stay.
 
 There are also tournaments of 3, 5 or 7 games, quick reactions, characters and card backs to unlock, statistics (saved only on your device), color blind symbols, and a way to install the game as an app on your Home Screen.
 

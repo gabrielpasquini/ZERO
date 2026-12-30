@@ -66,6 +66,7 @@ const ctx = {
   },
 };
 
+let seated; // chi c'era all'ultimo aggiornamento, per annunciare chi entra
 function render(next) {
   if (next.game?.seq !== state?.game?.seq) sentAt = -1;
   // Il tempo rimasto si conta da quando arriva il messaggio: gli orologi dei dispositivi non coincidono.
@@ -78,6 +79,11 @@ function render(next) {
     $('end-goals').textContent = '';
     if (goals.length) toast(goals.join(' '));
   } else if (goals.length) $('end-goals').textContent = goals.join(' ');
+  if ($('link').open) {
+    const fresh = state.room.players.filter((p) => !p.bot && !seated?.has(p.id));
+    if (seated && fresh.length) toast(`${fresh[0].name} is in!`);
+  }
+  seated = new Set(state.room.players.map((p) => p.id));
   if (state.game) renderGame(state, ctx);
   else {
     resetGame();
@@ -103,7 +109,7 @@ const PROBLEMS = {
 
 function goHome(problem, detail) {
   session = null;
-  state = null;
+  state = seated = null;
   busy(null);
   closeDialogs();
   resetGame();
@@ -209,7 +215,7 @@ function join(code, backup = null, invite = null) {
   };
   session = mine;
   history.replaceState(null, '', invite ? location.pathname : '#' + code);
-  let moving = false;
+  let moving = false, down = false;
   const takeOver = (save) => {
     sessionStorage.removeItem(key);
     host(save, true);
@@ -251,11 +257,12 @@ function join(code, backup = null, invite = null) {
     },
     onStatus(s) {
       if (session !== mine) return;
+      down = s === 'retrying' || s === 'weak';
       if (s.failed) end(s.failed, s.detail);
       else if (s === 'weak') busy('Weak connection, hold on. Keep both phones close, with the screen on…');
       else if (s === 'back') busy(null);
       else if (s === 'connecting') busy(`Joining room ${code}…`);
-      else if (s === 'retrying') busy(moving ? 'The host left: passing the room to someone else…' : 'Connection lost, trying again…');
+      else if (s === 'retrying') busy(invite ? 'Connection lost, reconnecting… If it takes too long, tap Cancel and scan the host\'s code again.' : moving ? 'The host left: passing the room to someone else…' : 'Connection lost, trying again…');
     },
   });
   mine.act = (a) => link.send({ t: 'act', a });
@@ -264,7 +271,8 @@ function join(code, backup = null, invite = null) {
   mine.leave = () => {
     link.stop();
     sessionStorage.removeItem(key);
-    localStorage.removeItem(key);
+    // Chi annulla mentre la linea è caduta ritrova il suo posto con un nuovo QR.
+    if (!down) localStorage.removeItem(key);
   };
 }
 

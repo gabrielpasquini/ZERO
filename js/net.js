@@ -77,7 +77,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Apre una stanza. Con `resume` riprende lo stesso codice, dopo un ricaricamento o al posto di chi è sparito.
 // Il codice può averlo un solo dispositivo per volta: lo garantisce il server. onDeposed: ora ce l'ha un altro.
-// offline: niente server, si entra solo con invite().
+// offline: non si aspetta il server, si entra con invite(). Se poi il server risponde, si può entrare e rientrare anche da lì.
 export async function openRoom({ resume, offline, onMessage, onLeave, onDeposed }) {
   let peer, code = resume ?? randomCode();
   for (let attempt = 0; !offline; attempt++) {
@@ -111,15 +111,35 @@ export async function openRoom({ resume, offline, onMessage, onLeave, onDeposed 
     conn.lastSeen = Date.now();
     conns.add(conn);
   };
-  peer?.on('connection', (conn) => {
-    conn.on('open', () => add(conn));
-    attach(conn);
-  });
-  peer?.on('error', (err) => (err.type === 'unavailable-id' ? onDeposed?.() : console.warn('PeerJS:', err.type)));
-  // Chi è già collegato resta collegato; serve solo a far entrare altri.
-  peer?.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000));
+  let over = false;
+  const listen = (p) => {
+    peer = p;
+    p.on('connection', (conn) => {
+      conn.on('open', () => add(conn));
+      attach(conn);
+    });
+    p.on('error', (err) => (err.type === 'unavailable-id' && !offline ? onDeposed?.() : console.warn('PeerJS:', err.type)));
+    // Chi è già collegato resta collegato; serve solo a far entrare altri.
+    p.on('disconnected', () => setTimeout(() => !p.destroyed && p.disconnected && p.reconnect(), 2000));
+  };
+  if (peer) listen(peer);
+
+  let seeking = false;
+  const seekServer = async () => {
+    if (seeking || over || (peer && !peer.destroyed)) return;
+    seeking = true;
+    try {
+      const p = await openPeer(PREFIX + code);
+      if (over) p.destroy();
+      else listen(p);
+    } catch {
+      await wait(5000);
+    }
+    seeking = false;
+  };
 
   const timer = tick(PING_EVERY, (asleep) => {
+    if (offline) seekServer();
     if (peer?.disconnected && !peer.destroyed) peer.reconnect();
     for (const conn of conns) {
       conn.lastSeen += asleep;
@@ -129,6 +149,7 @@ export async function openRoom({ resume, offline, onMessage, onLeave, onDeposed 
   });
 
   const shut = () => {
+    over = true;
     peer?.destroy();
     for (const conn of conns) if (conn.local) conn.close();
   };
@@ -249,54 +270,99 @@ export function joinRoom(code, { hello, onMessage, onStatus, onGone, patient = f
 }
 
 // Entra con un invito letto dal QR, senza server. onAnswer(testo): codice da mostrare a chi ospita.
-// Se la linea cade non si può riprovare da soli: serve un nuovo invito.
+// Intanto prova anche con il server: con un filo di Internet si entra, o si rientra dopo una caduta, senza altri QR.
+// Vince la prima strada che si apre. onStatus: 'open' | 'weak' | 'back' | 'retrying' | { failed, detail }
 export function joinLocal(invite, { hello, onMessage, onStatus, onAnswer }) {
-  let conn, reply, timer, stopped = false, lastSeen = 0, since = 0, weak = false;
+  let conn, reply, timer, online, stopped = false, joined = false, detail, lastSeen = 0, since = 0, weak = false;
+  const leaveLocal = () => {
+    clearInterval(timer);
+    const old = conn;
+    conn = null;
+    old?.close();
+    reply?.cancel();
+  };
   const stop = () => {
     stopped = true;
-    clearInterval(timer);
-    conn?.close();
-    reply?.cancel();
+    leaveLocal();
+    online?.drop();
   };
   const fail = (reason) => {
     if (stopped) return;
-    const secs = (t) => Math.round((Date.now() - t) / 1000);
-    const detail = conn && `after ${secs(since)}s, silent ${secs(lastSeen)}s, ${conn.state()}`;
     stop();
     onStatus({ failed: reason, detail });
   };
+  const tryOnline = () => {
+    online ??= joinRoom(invite.code, {
+      hello,
+      onMessage,
+      patient: true,
+      onStatus(s) {
+        if (stopped) return;
+        if (s === 'open') {
+          joined = true;
+          leaveLocal();
+          onStatus('back');
+        } else if (s === 'retrying') onStatus(s);
+        else if (s.failed) {
+          online = null;
+          if (joined && !conn) fail('local-lost');
+        }
+      },
+    });
+  };
+  const lost = () => {
+    if (stopped || !conn) return;
+    const secs = (t) => Math.round((Date.now() - t) / 1000);
+    detail = `after ${secs(since)}s, silent ${secs(lastSeen)}s, ${conn.state()}`;
+    leaveLocal();
+    onStatus('retrying');
+    tryOnline();
+  };
   answerInvite(invite, (c) => {
-    if (stopped) return c.close();
+    if (stopped || joined) return c.close();
     conn = c;
+    joined = true;
+    online?.drop();
+    online = null;
     since = lastSeen = Date.now();
     timer = tick(1000, (asleep) => {
       lastSeen += asleep;
       const silent = Date.now() - lastSeen;
-      if (silent > LOCAL_DEAD_AFTER) fail('local-lost');
-      else if (silent > WEAK_AFTER !== weak) onStatus((weak = !weak) ? 'weak' : 'back');
+      if (silent > LOCAL_DEAD_AFTER) return lost();
+      if (silent > WEAK_AFTER === weak) return;
+      weak = !weak;
+      onStatus(weak ? 'weak' : 'back');
+      if (weak) tryOnline();
+      else {
+        online?.drop();
+        online = null;
+      }
     });
     c.on('data', (msg) => {
-      if (stopped) return;
+      if (stopped || conn !== c) return;
       lastSeen = Date.now();
       if (msg.t === 'ping') c.send({ t: 'pong' });
       else onMessage(msg);
     });
-    c.on('close', () => fail('local-lost'));
+    c.on('close', () => conn === c && lost());
     c.send({ t: 'join', ...hello() });
     onStatus('open');
   }).then((r) => {
     reply = r;
-    if (stopped) r.cancel();
-    else onAnswer(r.text);
-  }, (err) => fail(err.type ?? 'local-lost'));
+    if (stopped || (joined && !conn)) r.cancel();
+    else if (!joined) onAnswer(r.text);
+  }, (err) => !joined && fail(err.type ?? 'local-lost'));
+  tryOnline();
   return {
-    send: (msg) => conn?.send(msg),
+    send: (msg) => (conn ?? online)?.send(msg),
     drop: stop,
     stop() {
-      conn?.send({ t: 'leave' });
       stopped = true;
       clearInterval(timer);
-      setTimeout(stop, 300);
+      conn?.send({ t: 'leave' });
+      online?.stop();
+      online = null;
+      setTimeout(leaveLocal, 300);
     },
   };
 }
